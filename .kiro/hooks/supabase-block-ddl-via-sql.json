@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Supabase DDL confirmation",
+      "trigger": "PreToolUse",
+      "description": "Ask the user before execute_sql runs DDL, because DDL must go through a migration file.",
+      "matcher": "execute_sql",
+      "action": {
+        "type": "command",
+        "command": "if cat | grep -qiE '(create|alter|drop|truncate|grant|revoke)[[:space:]]+(table|index|policy|function|trigger|schema|extension|publication|type|view|role|or replace|on|all)'; then echo '{\"hookSpecificOutput\":{\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"This SQL looks like DDL. Schema changes must be written to supabase/migrations/ and applied with apply_migration so the repo matches the cloud.\"}}'; fi; exit 0",
+        "timeout": 10
+      }
+    }
+  ]
+}

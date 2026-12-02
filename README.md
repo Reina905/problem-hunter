@@ -100,7 +100,7 @@ problem-hunter/
 │   ├── specs/                  # Feature specifications and task plans
 │   └── hooks/                  # Automated development workflows
 │
-├── docs/                       # Additional technical documentation
+├── doc/                        # Additional technical documentation
 ├── .env.example                # Environment variable documentation
 └── pnpm-workspace.yaml         # pnpm workspace configuration
 ```

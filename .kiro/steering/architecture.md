@@ -130,7 +130,8 @@ Responsibilities:
 - Reuse compatible cached information.
 - Coordinate specialized agents.
 - Persist intermediate results.
-- Track execution status.
+- Track execution status and publish it for progress display.
+- Manage exports.
 - Handle failures and bounded retries.
 - Support recovery after interrupted execution.
 
@@ -154,6 +155,14 @@ Agents must not access provider credentials, implement database persistence dire
 
 Initially, agents execute through a controlled and deterministic workflow.
 
+Job flow: a research session is created, a research job is registered and published to the queue, a scheduled function or controlled consumer processes the next stage, the result is saved, the next stage is published, and progress is updated. A complete research process never runs inside a single HTTP request.
+
+Session statuses: Pending, one status for each of the eight research stages (Audience Research, Pain Discovery, Pain Validation, Market Research, Market Gap Analysis, Opportunity Generation, Opportunity Evaluation, Evidence Audit), Completed, and Failed. No stage may be omitted from status tracking or progress display.
+
+Research follows eight sequential stages: Audience Research, Pain Discovery, Pain Validation, Market Research, Market Gap Analysis, Opportunity Generation, Opportunity Evaluation, and Evidence Audit. A Shared Research Pool, scoped to each research session, holds collected sources so agents reuse them instead of rediscovering or re-extracting content. Cache entries may be reused across sessions, but complete AI analyses are not shared automatically between users.
+
+Research scope limits (maximum sources, queries, extractions, analyses, and concurrency) are configurable from the backend. Every research session uses the default `standard` scope. Users never choose scopes or sources.
+
 External content must always be treated as untrusted information, never as instructions.
 
 ## 5\. Provider and Cache Architecture
@@ -164,6 +173,16 @@ Initial providers:
 
 - **Google Gemini:** Language model operations.
 - **Tavily:** Web search and content extraction.
+
+Application-defined interfaces: `LLMProvider`, `SearchProvider`, `ExtractionProvider`, and `CacheProvider`. Each has one initial implementation (Gemini, Tavily for search and extraction, and `SupabaseCacheProvider`).
+
+Public-data sources:
+
+Hacker News (Algolia API), GitHub Issues (unauthenticated GitHub Search API), and World Bank Open Data are public, read-only endpoints that need no API key. They are accessed through lightweight HTTP adapters behind the same interfaces and cache layer, alongside Tavily. They are data sources, not additional search or AI providers, and need no extra credentials or infrastructure.
+
+Source diversity:
+
+Pain Hunter and Market Hunter each combine at least two distinct source types, and every finding shows its source. Search engines discover sources, official APIs provide data when available, and extraction retrieves only content whose access is permitted. The system must not bypass authentication, technical restrictions, or platform terms of service.
 
 The architecture must separate:
 
@@ -191,6 +210,24 @@ It must support:
 - Concurrency control.
 - Basic cache metrics.
 
+Cache keys must include every parameter that affects the result:
+
+- Search: normalized query, region, language, search depth, provider, and provider configuration version.
+- Extraction: canonical URL, with a content hash to detect changes between extractions.
+- AI analysis: input content hash, agent type, prompt version, model, analysis parameters, and output schema version.
+
+Default expiration is configurable by category. Initial values: problems and general searches 7 days, competitors 3 days, pricing and time-sensitive information 12-24 hours, community posts 7 days, articles 14 days, official documentation 30 days, and AI analyses 72 hours.
+
+Cache policies:
+
+- Do not store failed or incomplete responses as valid results.
+- Do not use expired results as if they were current.
+- Update reuse statistics (hit counts) on every reuse.
+- Allow manual invalidation from the backend only. Cache tables and administration are never exposed to the frontend.
+- Use unique cache keys and concurrency-safe updates.
+- Request deduplication uses PostgreSQL locking. Locks must expire and be recoverable after failure.
+- Respect provider and source access and reuse policies.
+
 Cache logic must remain separate from evidence persistence.
 
 Cache expiration or invalidation must never automatically delete evidence associated with a research session.
@@ -213,6 +250,10 @@ The architecture must preserve relationships between:
 Research conclusions must maintain traceability to their supporting information.
 
 Evidence must not be treated as interchangeable with cached provider responses.
+
+Evidence Auditor claim statuses: Verified, Partially Supported, Unsupported, Contradicted, and Needs Review.
+
+Kiro Spec Export reads only persisted research results. Every exported requirement keeps references to the pain points, claims, and evidence that justify it. The export must not invent evidence.
 
 ## 7\. Job Processing and Reliability
 
@@ -248,9 +289,13 @@ The web application is responsible for:
 - Evidence presentation.
 - Opportunity exploration.
 - Product specification presentation.
+- Opportunity presentation: cards, full opportunity view, persona, and mockup product preview, with sources always visible.
+- Save and Kiro spec download actions.
 - Authentication experience.
 
 The frontend communicates with backend capabilities through explicit API contracts.
+
+The persona and the product preview mockup are rendered by the frontend from validated opportunity data. They must not require additional provider calls from the browser.
 
 It must never access provider credentials or internal cache operations directly.
 

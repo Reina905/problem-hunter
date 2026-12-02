@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Supabase drift check (session start)",
+      "trigger": "SessionStart",
+      "description": "At session start, compare the hosted project with the repo and report any difference.",
+      "action": {
+        "type": "agent",
+        "prompt": "Before starting work that touches the backend, check Supabase drift if a hosted project is linked: compare list_migrations (cloud) with the files in supabase/migrations/, and list_edge_functions (cloud) with the directories in supabase/functions/. Report any migration or function that exists on only one side, or whose name or version differs. Do not fix anything without the user's decision. If no project is linked yet or supabase/ does not exist, skip this check silently."
+      }
+    }
+  ]
+}

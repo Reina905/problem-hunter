@@ -47,7 +47,7 @@ problem-hunter/
 │   ├── migrations/
 │   └── config.toml
 │
-├── docs/
+├── doc/
 │
 ├── .env.example
 ├── .gitignore
@@ -119,6 +119,8 @@ Contains Supabase Edge Functions.
 
 Research Engine execution and agent orchestration must remain within this backend environment.
 
+Public API operations are exposed as Edge Functions under `/functions/v1/`. The spec-project document lists these conceptual routes: `research-create`, `research-status`, `research-results`, `research-save`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, `opportunity-audit`, `generate-specification`, `export-kiro-spec`, `cache-stats`, and `cache-invalidate`. Names may change during implementation, and related routes may share one function. Cache administration endpoints are server-side only. Every endpoint must validate permissions, usage limits, and record ownership.
+
 ### supabase/functions/research/
 
 Contains the research entry point and orchestration capabilities.
@@ -146,6 +148,8 @@ Contains version-controlled PostgreSQL migrations.
 
 Database schema changes must be introduced through migrations rather than undocumented manual modifications.
 
+The repository is the source of truth for the hosted Supabase project. Any change made to the cloud project through the Supabase power or MCP tools (schema, RLS policies, functions, triggers, queues, Realtime publications, Edge Function code) must leave a matching file in `supabase/migrations/` or `supabase/functions/`. Secrets are recorded in `.env.example` by name only. Hooks in `.kiro/hooks/` enforce this and report drift.
+
 ### supabase/config.toml
 
 Contains local Supabase project configuration.
@@ -158,7 +162,7 @@ It contains:
 
 - `steering/`: Persistent project guidance.
 - `specs/`: Feature specifications and implementation plans.
-- `hooks/`: Automated development workflows.
+- `hooks/`: Automated development workflows, including the Supabase drift guard hooks.
 
 These files are part of the public repository and must not be excluded through `.gitignore`.
 
@@ -166,7 +170,7 @@ Kiro configuration should remain organized and avoid unnecessary documentation d
 
 ## 7\. Documentation
 
-The `docs/` directory contains additional technical documentation when necessary.
+The `doc/` directory holds `spec-project.md`, the executive document and technical specification that is the main source of truth for the product. The steering files must be kept consistent with it. It also contains additional technical documentation when necessary.
 
 It may include:
 
@@ -176,7 +180,7 @@ It may include:
 - Deployment documentation.
 - Integration references.
 
-Product vision, architectural guidelines, and implementation specifications should remain in their respective Kiro directories rather than being duplicated in `docs/`.
+Product vision, architectural guidelines, and implementation specifications should remain in their respective Kiro directories rather than being duplicated in `doc/`.
 
 ## 8\. Dependency Boundaries
 

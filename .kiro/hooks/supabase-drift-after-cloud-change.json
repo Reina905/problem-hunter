@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Supabase drift guard (after cloud change)",
+      "trigger": "PostToolUse",
+      "description": "After a hosted Supabase tool changes the cloud project, require the matching file in the repo.",
+      "matcher": "apply_migration|deploy_edge_function|create_edge_function_secret|create_branch|merge_branch|rebase_branch|reset_branch|execute_sql",
+      "action": {
+        "type": "agent",
+        "prompt": "A hosted Supabase tool just ran. If it changed the cloud project (schema, RLS policy, function, trigger, queue, Realtime publication, Edge Function code, or secret names), the repo must now contain the same change before you continue:\n- Migration or DDL (apply_migration, or execute_sql that ran DDL): confirm a file exists in supabase/migrations/ with a timestamped name and the exact SQL that was applied. If it is missing, create it now. The applied migration name and version must match the file.\n- deploy_edge_function: confirm the source in supabase/functions/<name>/ is identical to what was deployed. Update it if not.\n- create_edge_function_secret: add only the variable NAME (never the value) to .env.example and document it.\nRead-only calls (SELECT, list_*, get_*) need no file. Never leave the cloud ahead of the repo. Tell the user which files you created or changed."
+      }
+    }
+  ]
+}

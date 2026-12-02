@@ -34,6 +34,7 @@ Do not introduce additional technologies without a concrete technical justificat
 | Supabase Storage | Documents and exported files. |
 | Zod | Runtime validation and shared contracts. |
 | Tavily | Web search and content extraction. |
+| Public data APIs | Hacker News (Algolia), GitHub Search (unauthenticated), and World Bank Open Data, read through lightweight HTTP adapters. |
 | Google Gemini | AI-powered research and analysis. |
 | Vercel | Web application deployment. |
 
@@ -61,6 +62,8 @@ Research execution and external provider integrations belong to the Supabase bac
 React will be used to implement reusable interface components and interactive experiences.
 
 UI components must remain focused on presentation and user interaction.
+
+The product requires a polished, visually distinctive interface (home page, progress experience, and opportunity presentation). Any UI, animation, or styling library must be justified under the dependency rules in section 13 and chosen during the Application spec.
 
 ### TypeScript
 
@@ -111,6 +114,7 @@ PostgreSQL is the primary persistent storage system.
 
 It will store:
 
+- Users and anonymous sessions.
 - Research sessions.
 - Jobs.
 - Sources.
@@ -119,7 +123,8 @@ It will store:
 - Pain points.
 - Competitors.
 - Market gaps.
-- Opportunities.
+- Opportunities and opportunity scores.
+- Audit results.
 - Agent executions.
 - Cache entries.
 
@@ -127,7 +132,7 @@ PostgreSQL will also provide persistent caching.
 
 Do not introduce Redis for the initial architecture.
 
-Database migrations must be version-controlled.
+Database migrations must be version-controlled. Changes applied to the hosted project through the Supabase power must also exist as migration files in the repository.
 
 ### Supabase Edge Functions
 
@@ -160,7 +165,7 @@ Jobs must support:
 
 ### Supabase Realtime
 
-Realtime will communicate relevant research status changes to the frontend.
+Realtime will communicate relevant research status changes to the frontend, driving the research progress experience.
 
 Avoid sending unnecessary or excessively frequent updates.
 
@@ -175,6 +180,8 @@ Authentication will be required for permanent personal research storage and acco
 ### Supabase Storage
 
 Storage will be used for generated documents and exported files when persistent file storage is necessary.
+
+Kiro Spec Export files are generated on demand and delivered as a downloadable ZIP without requiring permanent storage.
 
 Do not store files in Storage when a simple database record or temporary download is sufficient.
 
@@ -198,6 +205,14 @@ Prompts and output contracts must be versioned.
 AI responses must undergo runtime validation before being accepted.
 
 Provider credentials must remain server-side.
+
+### Public Data APIs
+
+Hacker News (Algolia API), GitHub Issues search (unauthenticated GitHub Search API), and World Bank Open Data are public, read-only endpoints that need no API key.
+
+They are accessed through lightweight HTTP adapters alongside Tavily, behind the provider abstraction and cache layer. They do not count as additional search or AI providers and must not require extra credentials or infrastructure.
+
+Respect each API's rate limits and terms. Unauthenticated GitHub Search has low rate limits, so requests must be cached and bounded.
 
 ### Tavily
 
@@ -227,6 +242,7 @@ Zod will validate:
 - API requests.
 - AI outputs.
 - Provider responses.
+- Kiro Spec Export output.
 - Shared data contracts.
 
 TypeScript types should be inferred from schemas whenever practical.
@@ -283,7 +299,7 @@ The initial architecture must not introduce:
 - Permanent self-managed workers.
 - Unnecessary microservices.
 - Multiple AI providers.
-- Multiple search providers.
+- Multiple search providers (the public data APIs above are the only permitted additions, and only as lightweight keyless adapters).
 
 These restrictions may only change through an explicit architectural decision supported by a concrete requirement.
 
@@ -304,6 +320,8 @@ Do not assume that every dependency available in the Next.js runtime is compatib
 Environment-specific configuration must remain outside source code.
 
 Maintain an `.env.example` containing documented variable names and safe placeholders.
+
+Provider and cache configuration is centralized and environment-driven. Expected variables include `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `SEARCH_PROVIDER`, `SEARCH_API_KEY`, `CACHE_ENABLED`, `SEARCH_CACHE_TTL`, `EXTRACTION_CACHE_TTL`, `AI_CACHE_TTL`, `CACHE_REFRESH_ENABLED`, and `CACHE_MAX_ENTRIES`. Exact names are finalized during implementation. Provider keys are server-side only.
 
 Never commit:
 

@@ -72,6 +72,15 @@ Reuse compatible research information and avoid unnecessary external API request
 
 Transform research findings into structured problems, competitive intelligence, business opportunities, and actionable product specifications.
 
+### 3.10 The Frankenstein Concept (Kiroween 2026)
+
+Problem Hunter stitches together sources and technologies that normally never meet into one evidence-backed result:
+
+- Human complaints (Reddit, Quora, forums via Tavily), developer demand (GitHub Issues), tech community discussion (Hacker News), reviews and pricing (G2, Capterra, Product Hunt via Tavily), and economic context (World Bank Open Data).
+- Each opportunity shows the sources, evidence, and claims it was assembled from.
+- The Evidence Auditor decides which claims are Verified or Contradicted, with states in between.
+- The final output is a Kiro-ready specification, taking the user from a documented pain point to a project Kiro can build.
+
 ## 4\. Research Methodology
 
 Problem Hunter follows eight research stages:
@@ -138,6 +147,17 @@ The platform must follow these rules:
 
 Automated verification does not guarantee that a claim is true. Human review must remain possible.
 
+### Information Sources
+
+Search engines discover sources, official APIs provide data when available, and extraction retrieves content whose access is permitted. Source categories:
+
+- Communities: Reddit, Hacker News, Indie Hackers, Quora, and specialized forums.
+- Reviews and products: G2, Capterra, Product Hunt, Trustpilot, App Store, and Google Play.
+- Technical communities: GitHub Issues, Stack Overflow, and Lobsters.
+- Economic and statistical sources: World Bank Open Data, ECLAC, IDB, national statistics institutes, and public industry reports.
+
+The system must not attempt to bypass authentication, technical restrictions, or platform terms of service.
+
 ## 7\. Target Users
 
 The primary audience includes:
@@ -152,11 +172,17 @@ The primary audience includes:
 
 ## 8\. User Experience Principles
 
-### Research First. Register Later.
+### Research First. Then Register.
 
 Visitors should be able to conduct research without mandatory registration.
 
 Authentication should be progressively introduced when users want to permanently save research or access personal features.
+
+### Visitors and Registered Users
+
+Visitors can run research, run all four agents, explore results and evidence, generate and export product specifications, and export Kiro specs, subject to usage limits and session expiration.
+
+Registered users can additionally save research permanently, access their history and personal library, and manage their research sessions.
 
 ### Transparency
 
@@ -169,6 +195,45 @@ Users should be able to navigate from business opportunities to the problems, cl
 ### Actionability
 
 Research results should help users move from understanding a problem toward defining a potential product.
+
+### Core User Journey
+
+The application follows four steps. Visual quality is a product requirement: the interface must feel polished, memorable, and easy to follow.
+
+1. **Home.** Explains the product and the problems it solves in an attractive, visual way. It must not show invented statistics, testimonials, or user counts.
+2. **Discover a Problem.** A form with Region, Audience, and Languages (required) and Industry (optional). The user never chooses a research scope or information sources: the system always uses the default scope and selects the sources. Submitting it starts the research without registration.
+3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, sources found, and sources reused from the cache. Realtime status updates drive it.
+4. **Results.** Each discovered pain point appears with its opportunity or opportunities (one pain point may have several). Each opportunity card shows a short description and a "See more" action that opens the full opportunity.
+
+### Opportunity Presentation
+
+Opportunity card (summary):
+
+- Pain point it addresses.
+- Opportunity name and short description.
+- Evidence status (Verified, Partially Supported, Unsupported, Contradicted, Needs Review).
+- Source indicator linking to the supporting evidence.
+- "See more" action.
+
+Opportunity details (full):
+
+- All Opportunity Architect fields: name and description, problem addressed, target customers, proposed solution, value proposition, main features, existing competition, differentiation, business model, monetization strategy, pricing hypotheses, Go-to-Market strategy, initial release scope, preliminary feasibility, risks and assumptions, success metrics, and supporting evidence.
+- Multidimensional scores, each shown individually and labeled as AI estimates when they are.
+- The competitors and market gap behind the opportunity.
+
+Rules:
+
+- The source of every pain point, claim, and opportunity must always be visible and reachable from where it is displayed. Users can navigate from an opportunity to its problems, claims, evidence, and original sources.
+- Facts, interpretations, estimates, and hypotheses must be visually distinguishable.
+- Target customers may be presented as a character (persona) to make them easy to picture. A persona is an AI-synthesized profile based on the research evidence. It must be labeled as such, must not use fabricated quotes, and must not be presented as a real person or testimonial.
+- A small product preview may illustrate the proposed solution. It is a mockup rendered from the opportunity's own features, not an AI-generated image. It must be labeled as an illustrative concept and a hypothesis, never as evidence.
+
+### Save and Build Actions
+
+Each opportunity offers two actions:
+
+- **Save.** Visitors choose between registering (to keep the research permanently in their library) or downloading the opportunity file without an account. Registering associates the existing research session with the account after ownership verification.
+- **Create with Kiro.** Downloads the Kiro Spec Export for that opportunity as a ZIP containing `requirements.md`, `design.md`, and `tasks.md` with evidence references preserved. Opening it directly in Kiro is out of scope for now.
 
 ## 9\. Product Outcomes
 
@@ -183,6 +248,7 @@ A completed research session should provide:
 - Multidimensional opportunity evaluations.
 - Evidence audit results.
 - Product specifications.
+- Kiro-ready specifications (`requirements.md`, `design.md`, `tasks.md`) exportable per opportunity, with evidence references preserved.
 - Exportable research results.
 
 Results must clearly distinguish verified information from estimates and AI-generated hypotheses.

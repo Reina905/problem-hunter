@@ -45,12 +45,13 @@ The project will be developed through seven focused specifications. Each Spec re
 - Gemini adapter.
 - Search Provider interface.
 - Tavily adapter.
-- Content extraction.
+- Extraction Provider interface and Tavily extraction.
+- Lightweight public-data adapters: Hacker News (Algolia), GitHub Search (unauthenticated), and World Bank Open Data.
 - Provider response normalization.
 - Centralized provider configuration.
 - Error handling, timeouts, and rate limits.
 
-**Expected outcome:** A provider integration layer that allows the application and agents to use Gemini and Tavily without depending on their implementation details.
+**Expected outcome:** A provider integration layer that allows the application and agents to use Gemini, Tavily, and the public-data adapters without depending on their implementation details.
 
 ## 04\. Research Pipeline
 
@@ -99,18 +100,19 @@ The project will be developed through seven focused specifications. Each Spec re
 
 **Covers:**
 
-- Landing Page.
-- Research Configuration.
-- Research Progress Dashboard.
+- Landing Page (home): visual explanation of the product and the problems it solves.
+- Research Configuration ("Discover a Problem": region, audience, languages, optional industry; the default scope and the sources are chosen by the system, never by the user).
+- Research Progress Dashboard (visual agent progress experience covering all eight research stages).
 - Research Results Dashboard.
 - Pain Point Explorer.
 - Market Intelligence Explorer.
 - Business Opportunity Explorer.
 - Evidence Explorer.
-- Opportunity Details.
+- Opportunity Details: opportunity cards with "See more", full opportunity view, persona for target customers, labeled illustrative product preview rendered as a mockup, and always-visible sources.
 - Product Specification Generator.
+- Save and build actions: save (register or download the opportunity file) and "Create with Kiro" (ZIP download).
 - Kiro Spec Export: export an opportunity as `.kiro/specs/<slug>/` (requirements.md, design.md, tasks.md) with evidence references preserved.
-- Export functionality.
+- Export functionality (visitors and registered users, subject to usage limits).
 - Optional authentication experience.
 - Personal Research Library.
 

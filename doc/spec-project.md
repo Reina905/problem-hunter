@@ -501,7 +501,9 @@ Each research session will have the following parameters:
 - Geographic region.
 - Industry or focus area.
 - Research languages.
-- Research scope.
+- Research scope (set by the system, never by the user).
+
+The user provides only the audience, region, languages, and optionally the industry. The research scope always uses the default (`standard`), and the system decides which sources to research. Users never choose scopes or information sources.
 
 Example:
 
@@ -529,7 +531,7 @@ Limited research configurations will be used to control resource consumption.
 | Maximum analyses | Limit Gemini calls. |
 | Concurrency | Control simultaneous jobs. |
 
-Limits will be configurable from the backend.
+Limits will be configurable from the backend. Only the default `standard` scope is available to users in this release.
 
 ---
 
@@ -851,11 +853,16 @@ Statuses:
 - Pending.
 - Audience Research.
 - Pain Discovery.
+- Pain Validation.
 - Market Research.
+- Market Gap Analysis.
 - Opportunity Generation.
+- Opportunity Evaluation.
 - Evidence Audit.
 - Completed.
 - Failed.
+
+There is one status per research stage (Section 10). No stage may be omitted.
 
 ---
 
@@ -987,6 +994,45 @@ In addition to the previous features, they will be able to:
 ### 15.3 Progressive Authentication
 
 Registration will only be required when users want to permanently save a research session. If they authenticate, the system will associate the existing research session with their account without requiring them to repeat the research.
+
+### 15.4 Core User Journey
+
+The application follows four steps. Visual quality is a product requirement: the interface must feel polished, memorable, and easy to follow.
+
+1. **Home.** Explains the product and the problems it solves in an attractive, visual way. It must not show invented statistics, testimonials, or user counts.
+2. **Discover a Problem.** A form with Region, Audience, and Languages (required) and Industry (optional). The user does not choose a research scope or information sources: the system always uses the default scope and selects the sources. Submitting it starts the research without registration.
+3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, the sources found, and the sources reused from the cache, driven by Realtime status updates.
+4. **Results.** Each discovered pain point appears with its opportunity or opportunities (one pain point may have several). Each opportunity card shows a short description and a "See more" action that opens the full opportunity.
+
+### 15.5 Opportunity Presentation
+
+**Opportunity card (summary):**
+
+- Pain point it addresses.
+- Opportunity name and short description.
+- Evidence status (Verified, Partially Supported, Unsupported, Contradicted, Needs Review).
+- Source indicator linking to the supporting evidence.
+- "See more" action.
+
+**Opportunity details (full):**
+
+- All Opportunity Architect fields (Section 8.3): name and description, problem addressed, target customers, proposed solution, value proposition, main features, existing competition, differentiation, business model, monetization strategy, pricing hypotheses, Go-to-Market strategy, initial release scope, preliminary feasibility, risks and assumptions, success metrics, and supporting evidence.
+- Multidimensional scores (Section 11), each shown individually and labeled as AI estimates when they are.
+- The competitors and market gap behind the opportunity.
+
+**Rules:**
+
+- The source of every pain point, claim, and opportunity must always be visible and reachable from where it is displayed. Users can navigate from an opportunity to its problems, claims, evidence, and original sources.
+- Facts, interpretations, estimates, and hypotheses must be visually distinguishable.
+- Target customers may be presented as a character (persona) to make them easy to picture. A persona is an AI-synthesized profile based on the research evidence. It must be labeled as such, must not use fabricated quotes, and must not be presented as a real person or testimonial.
+- A small product preview illustrates the proposed solution. It is a mockup rendered from the opportunity's own features, not an AI-generated image. It must be labeled as an illustrative concept and a hypothesis, never as evidence.
+
+### 15.6 Save and Build Actions
+
+Each opportunity offers two actions:
+
+- **Save.** Visitors choose between registering, to keep the research permanently in their library, or downloading the opportunity file without an account. Registering associates the existing research session with the account after ownership verification.
+- **Create with Kiro.** Downloads the Kiro Spec Export (Section 16.1) for that opportunity as a ZIP containing `requirements.md`, `design.md`, and `tasks.md`, with evidence references preserved. Opening the spec directly in Kiro is out of scope for this release.
 
 ---
 
@@ -1136,17 +1182,16 @@ Security, testing and validation are part of every spec. Spec 7 consolidates and
 
 ### 19.2 Steering
 
-Rules will be established for:
+Steering files in `.kiro/steering/` cover:
 
-- Architecture.
-- TypeScript conventions.
-- JSON contracts.
-- Security.
-- Traceability.
-- Provider management.
-- Cache management.
-- Optional authentication.
-- Supabase best practices.
+- Product vision.
+- Architecture, including providers, cache and evidence traceability.
+- Coding standards, including TypeScript conventions and Zod contracts.
+- Security, including optional authentication and anonymous sessions.
+- Technology stack and Supabase usage.
+- Project structure.
+- Testing.
+- Specification roadmap.
 
 ### 19.3 Hooks
 
@@ -1157,6 +1202,18 @@ They will be used for:
 - Testing.
 - Schema validation.
 - Quality checks.
+
+Supabase drift guard: the hosted Supabase power can change the cloud project (schema, policies, Edge Functions, secrets) without leaving a file in the repo. Three hooks keep the repo as the source of truth:
+
+- After a cloud-changing tool runs (`apply_migration`, `deploy_edge_function`, `execute_sql`, `create_edge_function_secret`, branch operations), the agent must confirm the matching file exists in `supabase/migrations/` or `supabase/functions/`, and create it if missing. Secrets are recorded by name only in `.env.example`.
+- Before `execute_sql` runs something that looks like DDL, the user is asked to confirm, because schema changes must go through a migration file.
+- At session start, the agent compares `list_migrations` and `list_edge_functions` with the repo and reports differences.
+
+### 19.4 Kiro Tooling
+
+- **Supabase power (hosted):** migrations, SQL inspection, type generation, Edge Function deployment, logs, and `get_advisors` for RLS and security checks. All schema changes must exist as files in `supabase/migrations/`.
+- **Property-based testing:** applied only to evidence relationship integrity and job state transitions. A property-based testing library is added when the first property test is written.
+- **MCP, custom agents and Kiro Crew:** optional development aids, adopted only when a repeated task justifies them. They never become runtime dependencies.
 
 The `.kiro` directory will be preserved in the public repository.
 
@@ -1176,6 +1233,9 @@ This release includes only the features necessary to deliver the complete resear
 - Progress dashboard.
 - Results dashboard.
 - Problem, market, and opportunity explorers.
+- Opportunity cards with "See more", full opportunity view, persona for target customers, and mockup product preview.
+- Always-visible sources on every pain point, claim, and opportunity.
+- Save action (register or download the opportunity file) and "Create with Kiro" (ZIP download).
 
 **Infrastructure**
 
@@ -1319,7 +1379,8 @@ No adapters will be implemented unless they are necessary for the product to fun
 - Build progress dashboard.
 - Implement Pain Point Explorer.
 - Implement Market Intelligence.
-- Build Opportunity Explorer.
+- Build Opportunity Explorer (cards, "See more" details, persona, mockup preview).
+- Build Home and Discover a Problem pages.
 - Display evidence.
 - Implement Product Specification Generator.
 - Implement exports.
@@ -1367,6 +1428,10 @@ The product will be considered functional when:
 26. The system records basic cache reuse statistics.
 27. Users can export an opportunity as a Kiro spec (requirements.md, design.md, tasks.md) whose requirements keep references to their evidence.
 28. Pain Hunter and Market Hunter combine at least two distinct source types each, and every finding shows its source.
+29. The Discover a Problem form requires region, audience, and languages, and accepts an optional industry.
+30. Each discovered pain point is shown with its opportunities, each with a short description and a "See more" action that opens the full opportunity.
+31. Personas and product previews are labeled as AI-synthesized or illustrative hypotheses, never as evidence.
+32. Users can save an opportunity by registering or by downloading the opportunity file, and can download its Kiro spec as a ZIP.
 
 ---
 

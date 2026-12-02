@@ -145,6 +145,8 @@ Mandatory practices:
 - Prefer derived values over duplicated state.
 - Handle loading, empty, error, and success states.
 - Keep business logic out of presentation components.
+- Make the source and evidence status of every displayed finding visible, and visually distinguish facts, interpretations, estimates, and hypotheses.
+- Label personas and product previews as AI-synthesized or illustrative.
 - Use accessible HTML elements and semantic markup.
 
 Frontend components must not contain provider credentials or backend-only operations.
@@ -204,7 +206,7 @@ External provider integrations must follow their defined interfaces.
 - Never expose provider credentials.
 - Keep provider-specific implementation details outside business logic.
 
-Do not introduce additional providers without an explicit architectural decision.
+Do not introduce additional providers without an explicit architectural decision. The keyless public-data adapters (Hacker News Algolia, GitHub Search, World Bank) are already approved and must follow the same normalization, validation, timeout, and cache rules.
 
 ## 12\. Security Standards
 

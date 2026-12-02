@@ -87,10 +87,11 @@ Priority areas:
 
 - API request and response schemas.
 - Shared Zod contracts.
-- Provider response normalization.
+- Provider response normalization, including the public-data adapters (Hacker News, GitHub, World Bank).
 - Agent input and output schemas.
 - Database persistence boundaries.
 - Frontend and backend communication.
+- Kiro Spec Export output (`requirements.md`, `design.md`, `tasks.md`) validated against its Zod schema.
 
 AI-generated outputs must always be validated against their expected schemas.
 
@@ -105,8 +106,12 @@ Priority workflows:
 - Monitoring research progress.
 - Exploring discovered problems.
 - Reviewing supporting evidence.
+- Submitting the Discover a Problem form (required region, audience, and languages, optional industry).
 - Exploring competitors and opportunities.
+- Opening an opportunity with "See more" and reaching its sources.
+- Saving an opportunity by registering or downloading the opportunity file.
 - Generating product specifications.
+- Exporting an opportunity as a Kiro spec.
 - Registering and saving existing research.
 
 E2E tests should focus on critical user journeys rather than every possible interface interaction.
@@ -155,6 +160,7 @@ Real provider tests may be executed separately as controlled integration checks.
 
 Pain Hunter:
 
+- Combines at least two distinct source types when available.
 - Identifies problems from supplied evidence.
 - Preserves supporting evidence references.
 - Does not invent testimonials.
@@ -162,6 +168,7 @@ Pain Hunter:
 
 Market Hunter:
 
+- Combines at least two distinct source types when available.
 - Associates competitors with relevant problems.
 - Preserves source references.
 - Distinguishes documented pricing from unavailable information.
@@ -216,6 +223,8 @@ Tests must verify:
 - Cache reuse statistics.
 - AI analysis version compatibility.
 - Content hash changes.
+- Expiration by category.
+- Complete AI analyses are not shared automatically between users.
 
 ### Request Deduplication
 
@@ -284,6 +293,8 @@ Priority scenarios:
 - Secret exposure.
 - Excessive request execution.
 - Unauthorized export access.
+- Rendering of malicious source content and unsafe link schemes.
+- Unauthorized cache administration access.
 - Malicious queue messages.
 
 Negative tests must verify that prohibited operations are rejected.
@@ -297,6 +308,7 @@ The system must be tested under expected failure conditions.
 Scenarios include:
 
 - Tavily unavailable.
+- Public-data APIs unavailable or rate limited (Hacker News, GitHub, World Bank).
 - Gemini unavailable.
 - Provider rate limits.
 - Database connection failures.
@@ -312,20 +324,14 @@ Tests must verify that the system fails safely and preserves previously committe
 
 ## 12\. Property-Based Testing
 
-Property-based testing may be introduced for business rules with broad input spaces.
+Property-based testing is applied only to two areas where broad input spaces make it worthwhile:
 
-Potential applications:
-
-- Cache key determinism.
-- URL normalization.
-- Research configuration validation.
-- Job state transition invariants.
-- Opportunity score boundaries.
 - Evidence relationship integrity.
+- Job state transition invariants.
 
-Property-based testing should be introduced only where it provides meaningful coverage beyond conventional unit tests.
+Other areas (cache keys, URL normalization, configuration validation, score boundaries) use conventional unit tests.
 
-Do not add a property-based testing dependency without a concrete use case.
+Do not add a property-based testing dependency until the first property test is written, and do not extend property-based testing to other areas without a concrete need.
 
 ## 13\. Test Data and Fixtures
 
@@ -341,8 +347,9 @@ Maintain reusable fixtures for:
 - Competitors.
 - Business opportunities.
 - Agent responses.
-- Provider responses.
+- Provider responses, including public-data API responses.
 - Queue messages.
+- Kiro spec exports.
 
 Fixtures must represent realistic scenarios without depending on live Internet content.
 
@@ -380,7 +387,7 @@ The project should validate:
 
 Critical workflows must receive additional testing before release.
 
-Kiro Hooks may automate appropriate validation steps during development.
+Kiro Hooks automate validation steps during development (type checking, linting, tests, and Supabase drift checks, see `project-structure.md`).
 
 Hooks must execute relevant checks without introducing unnecessary delays into every interaction.
 

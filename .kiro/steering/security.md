@@ -180,6 +180,7 @@ Mandatory practices:
 - Apply connection and response timeouts.
 - Limit response sizes.
 - Restrict access to internal infrastructure and cloud metadata endpoints.
+- Call public-data adapters (Hacker News, GitHub, World Bank) only on their fixed, allow-listed hosts.
 
 Prefer provider-managed extraction when appropriate.
 
@@ -204,6 +205,7 @@ Mandatory practices:
 - Preserve evidence references.
 - Distinguish facts, interpretations, and hypotheses.
 - Reject fabricated sources and unsupported claims.
+- Verify URLs and citations against retrieved content, and detect duplicate sources.
 - Handle malformed or adversarial responses safely.
 
 Agents must operate within explicitly defined responsibilities.
@@ -251,6 +253,8 @@ Apply CORS restrictions according to the application's deployment requirements.
 Do not rely on CORS as an authorization mechanism.
 
 Sensitive operations must not be accessible through unauthenticated administrative endpoints.
+
+Cache administration endpoints (statistics and invalidation) are server-side only and must never be reachable by visitors or registered users.
 
 ## 12\. Job and Concurrency Security
 
@@ -326,6 +330,21 @@ Generated documents and exported files must follow secure handling practices.
 - Avoid executing uploaded or generated content.
 
 Only store persistent files when necessary.
+
+Rendering untrusted content:
+
+- Source text, excerpts, and AI-generated content shown in the interface must be rendered as escaped text, never as executable markup.
+- External source links shown to users must use only HTTP or HTTPS schemes.
+- Personas and product previews are generated from validated data only and must not embed external content.
+
+Kiro Spec Export:
+
+- Generate content only from persisted research results.
+- Validate the output against a Zod schema before delivery.
+- Deliver as an on-demand ZIP with safe, generated file names derived from a sanitized opportunity slug.
+- Apply export limits to visitors and registered users.
+- Verify ownership or valid anonymous session credentials before export.
+- Downloading the opportunity file without an account is allowed, but it is subject to the same ownership checks and export limits.
 
 ## 16\. Security Testing
 
