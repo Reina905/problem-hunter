@@ -1,0 +1,426 @@
+# Problem Hunter — Testing Guidelines
+
+## 1\. Testing Philosophy
+
+Problem Hunter must maintain a reliable and verifiable testing strategy throughout development.
+
+Testing must prioritize:
+
+- Business logic correctness.
+- Architectural boundaries.
+- Data integrity.
+- Evidence traceability.
+- Provider reliability.
+- Cache correctness.
+- Job execution reliability.
+- Security.
+- Regression prevention.
+
+Tests must provide meaningful confidence without introducing unnecessary complexity.
+
+**Core principle: Test critical behavior, important boundaries, and failure scenarios.**
+
+## 2\. Testing Principles
+
+All tests must follow these principles:
+
+- Tests must be deterministic.
+- Tests must be independently executable whenever practical.
+- Tests must not depend on production services.
+- External dependencies must be isolated.
+- Test data must be controlled.
+- Assertions must verify observable behavior.
+- Tests must cover expected failures.
+- Tests must remain maintainable.
+- Avoid duplicated test coverage without additional value.
+
+Prefer testing behavior over implementation details.
+
+## 3\. Testing Levels
+
+Problem Hunter will use four primary testing levels.
+
+### 3.1 Unit Tests
+
+Unit tests verify isolated business rules and application logic.
+
+Priority areas:
+
+- Domain rules.
+- Research configuration validation.
+- Opportunity evaluation.
+- Evidence classification.
+- Claim validation.
+- Cache key generation.
+- Cache expiration policies.
+- Retry policies.
+- Job state transitions.
+- Input normalization.
+
+Unit tests must be fast and independent of external infrastructure.
+
+### 3.2 Integration Tests
+
+Integration tests verify interactions between application components and infrastructure.
+
+Priority areas:
+
+- Repository implementations.
+- PostgreSQL persistence.
+- Cache operations.
+- Queue interactions.
+- Provider adapters.
+- Database transactions.
+- RLS policies.
+- Job processing.
+- Evidence relationships.
+
+Use local or isolated test infrastructure where practical.
+
+External providers must be mocked or replaced with controlled test implementations.
+
+### 3.3 Contract Tests
+
+Contract tests verify that components respect their defined interfaces and data structures.
+
+Priority areas:
+
+- API request and response schemas.
+- Shared Zod contracts.
+- Provider response normalization.
+- Agent input and output schemas.
+- Database persistence boundaries.
+- Frontend and backend communication.
+
+AI-generated outputs must always be validated against their expected schemas.
+
+### 3.4 End-to-End Tests
+
+End-to-end tests verify important user workflows across the application.
+
+Priority workflows:
+
+- Starting anonymous research.
+- Configuring a research session.
+- Monitoring research progress.
+- Exploring discovered problems.
+- Reviewing supporting evidence.
+- Exploring competitors and opportunities.
+- Generating product specifications.
+- Registering and saving existing research.
+
+E2E tests should focus on critical user journeys rather than every possible interface interaction.
+
+## 4\. Domain and Business Logic Testing
+
+Domain logic must be testable without Next.js, Supabase, Gemini, or Tavily.
+
+Tests must verify:
+
+- Valid domain state transitions.
+- Business invariants.
+- Evidence relationships.
+- Claim classification.
+- Opportunity evaluation rules.
+- Research lifecycle rules.
+- Invalid business operations.
+
+Business rules must not depend on external services during unit testing.
+
+## 5\. AI Agent Testing
+
+AI agents require additional validation because their outputs may vary.
+
+Testing must cover:
+
+- Valid structured responses.
+- Invalid JSON responses.
+- Missing required fields.
+- Incorrect data types.
+- Unsupported claims.
+- Missing evidence references.
+- Duplicate findings.
+- Contradictory information.
+- Empty responses.
+- Provider failures.
+- Prompt version compatibility.
+
+Use deterministic fixtures and mocked LLM responses for automated tests.
+
+Do not require real Gemini API calls for every test execution.
+
+Real provider tests may be executed separately as controlled integration checks.
+
+### Agent-Specific Testing
+
+Pain Hunter:
+
+- Identifies problems from supplied evidence.
+- Preserves supporting evidence references.
+- Does not invent testimonials.
+- Distinguishes observations from assumptions.
+
+Market Hunter:
+
+- Associates competitors with relevant problems.
+- Preserves source references.
+- Distinguishes documented pricing from unavailable information.
+
+Opportunity Architect:
+
+- Generates opportunities from existing research findings.
+- Preserves relationships with problems and claims.
+- Separates documented facts from hypotheses.
+
+Evidence Auditor:
+
+- Identifies unsupported claims.
+- Detects contradictory evidence.
+- Distinguishes verification statuses.
+- Does not classify inaccessible sources as verified.
+
+## 6\. Provider Testing
+
+External providers must be tested independently from business logic.
+
+Provider adapter tests must verify:
+
+- Request construction.
+- Response normalization.
+- Runtime validation.
+- Authentication failure handling.
+- Rate limit handling.
+- Timeout handling.
+- Network errors.
+- Malformed responses.
+- Unexpected provider behavior.
+
+Use mocked HTTP responses or controlled provider implementations.
+
+Do not make automated test suites dependent on external API availability.
+
+## 7\. Cache Testing
+
+The cache is a critical cost optimization component.
+
+Tests must verify:
+
+- Cache key consistency.
+- Cache key separation for incompatible parameters.
+- Valid cache hits.
+- Cache misses.
+- TTL expiration.
+- Manual invalidation.
+- Incomplete response rejection.
+- Failed response handling.
+- Cache reuse statistics.
+- AI analysis version compatibility.
+- Content hash changes.
+
+### Request Deduplication
+
+Concurrency tests must verify:
+
+- Identical simultaneous requests do not perform duplicate external operations.
+- Waiting requests receive the completed result.
+- Failed operations release their locks.
+- Expired locks can be recovered.
+- Concurrent updates do not corrupt cache state.
+
+Cache invalidation must never delete evidence records.
+
+## 8\. Research Pipeline Testing
+
+The Research Engine must be tested across individual stages and complete workflows.
+
+Tests must verify:
+
+- Correct stage ordering.
+- Valid stage transitions.
+- Intermediate result persistence.
+- Job status updates.
+- Retry behavior.
+- Failure propagation.
+- Interrupted execution recovery.
+- Idempotent processing.
+- Duplicate job prevention.
+- Completion only after required persistence succeeds.
+
+A failed stage must not silently mark the research session as completed.
+
+## 9\. Database Testing
+
+Database tests must verify:
+
+- Schema constraints.
+- Foreign key relationships.
+- Unique constraints.
+- Transaction behavior.
+- Data integrity.
+- Migration correctness.
+- RLS policies.
+- Ownership restrictions.
+- Anonymous session isolation.
+
+Security tests must explicitly verify that users cannot access another user's research.
+
+Use isolated test data and reset the database between relevant test scenarios.
+
+## 10\. Security Testing
+
+Security testing must cover the main attack surfaces.
+
+Priority scenarios:
+
+- Unauthorized research access.
+- Anonymous session credential misuse.
+- Privilege escalation.
+- RLS policy bypass attempts.
+- Invalid input.
+- SQL injection attempts.
+- SSRF protection.
+- Malicious redirect destinations.
+- Prompt injection attempts.
+- Secret exposure.
+- Excessive request execution.
+- Unauthorized export access.
+- Malicious queue messages.
+
+Negative tests must verify that prohibited operations are rejected.
+
+Security tests must not rely exclusively on frontend restrictions.
+
+## 11\. Reliability and Failure Testing
+
+The system must be tested under expected failure conditions.
+
+Scenarios include:
+
+- Tavily unavailable.
+- Gemini unavailable.
+- Provider rate limits.
+- Database connection failures.
+- Queue processing failures.
+- Network timeouts.
+- Invalid AI responses.
+- Duplicate job delivery.
+- Interrupted research execution.
+- Cache lock expiration.
+- Partial persistence failures.
+
+Tests must verify that the system fails safely and preserves previously committed valid data.
+
+## 12\. Property-Based Testing
+
+Property-based testing may be introduced for business rules with broad input spaces.
+
+Potential applications:
+
+- Cache key determinism.
+- URL normalization.
+- Research configuration validation.
+- Job state transition invariants.
+- Opportunity score boundaries.
+- Evidence relationship integrity.
+
+Property-based testing should be introduced only where it provides meaningful coverage beyond conventional unit tests.
+
+Do not add a property-based testing dependency without a concrete use case.
+
+## 13\. Test Data and Fixtures
+
+Tests must use controlled and reproducible data.
+
+Maintain reusable fixtures for:
+
+- Research sessions.
+- Sources.
+- Evidence records.
+- Claims.
+- Pain points.
+- Competitors.
+- Business opportunities.
+- Agent responses.
+- Provider responses.
+- Queue messages.
+
+Fixtures must represent realistic scenarios without depending on live Internet content.
+
+Avoid oversized fixtures and duplicated test datasets.
+
+## 14\. Test Environment
+
+Tests must execute in an environment separated from production.
+
+Requirements:
+
+- Never execute destructive tests against production.
+- Use dedicated test credentials.
+- Keep test secrets outside source control.
+- Isolate database records.
+- Avoid real provider charges during routine tests.
+- Document required local services.
+- Ensure tests can be reproduced by contributors.
+
+External provider credentials must be optional for the default automated test suite.
+
+## 15\. Code Quality and Continuous Validation
+
+Changes must pass the relevant quality checks before integration.
+
+The project should validate:
+
+- TypeScript compilation.
+- Linting.
+- Formatting.
+- Unit tests.
+- Integration tests.
+- Contract tests.
+- Database migration consistency.
+
+Critical workflows must receive additional testing before release.
+
+Kiro Hooks may automate appropriate validation steps during development.
+
+Hooks must execute relevant checks without introducing unnecessary delays into every interaction.
+
+## 16\. Testing Organization
+
+Tests should remain close to their corresponding implementation when appropriate.
+
+Use the existing monorepo structure to organize tests.
+
+Prefer:
+
+- Unit tests alongside their corresponding modules.
+- Integration tests around infrastructure boundaries.
+- Shared fixtures only when genuinely reusable.
+- E2E tests in a dedicated location.
+
+Do not create a separate test package for every application module.
+
+Avoid duplicating test configuration across workspace packages.
+
+## 17\. Definition of Done
+
+A feature is considered complete when:
+
+1. Its expected behavior is implemented.
+2. Relevant inputs are validated.
+3. Critical business rules have automated coverage.
+4. Important failure scenarios are handled.
+5. Architectural boundaries are respected.
+6. Security requirements are verified where applicable.
+7. Type checking and linting pass.
+8. Relevant automated tests pass.
+9. Documentation is updated when necessary.
+
+Not every change requires every testing level.
+
+Testing depth must be proportional to the risk and importance of the functionality.
+
+## 18\. Final Testing Principle
+
+Problem Hunter must be reliable not only when everything works correctly, but also when providers fail, AI responses are invalid, jobs are interrupted, concurrent operations occur, and users attempt unauthorized actions.
+
+**Final principle: Confidence comes from testing both expected behavior and the conditions under which the system must safely fail.**

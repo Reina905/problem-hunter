@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+.next/
+dist/
+out/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Supabase local data
+supabase/.branches/
+supabase/.temp/
+
+# Editor artifacts
+.DS_Store
+*.pem
+.idea/
+.vscode/
+
+# pnpm
+.pnpm-store/
