@@ -109,6 +109,7 @@ The project will be developed through seven focused specifications. Each Spec re
 - Evidence Explorer.
 - Opportunity Details.
 - Product Specification Generator.
+- Kiro Spec Export: export an opportunity as `.kiro/specs/<slug>/` (requirements.md, design.md, tasks.md) with evidence references preserved.
 - Export functionality.
 - Optional authentication experience.
 - Personal Research Library.
