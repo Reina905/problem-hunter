@@ -1,0 +1,38 @@
+{
+  "name": "problem-hunter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Open-source, AI-powered market intelligence platform that discovers business opportunities from real, evidence-backed problems.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.33.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm --filter @problem-hunter/contracts --filter @problem-hunter/web run typecheck && tsc --noEmit -p tsconfig.scripts.json && node scripts/run-deno.mjs check",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run && node scripts/run-deno.mjs test",
+    "test:db": "node scripts/run-db-tests.mjs",
+    "check:migrations": "node scripts/check-migration-safety.ts",
+    "check:hooks": "node scripts/check-hooks.ts",
+    "check:secrets": "node scripts/check-secrets.ts",
+    "check:schema": "node scripts/check-schema-drift.ts",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm test:db && pnpm check:migrations && pnpm check:hooks && pnpm check:secrets && pnpm check:schema",
+    "build": "pnpm --filter @problem-hunter/web run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/pg": "^8.23.1",
+    "eslint": "^10.16.0",
+    "pg": "^8.23.1",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2",
+    "@types/node": "^22.0.0"
+  }
+}
