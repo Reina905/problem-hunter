@@ -119,8 +119,13 @@ Deno.test("no migration was added by Research Core or Provider Integration", asy
     researchRelated.length === 0,
     `Research Core or provider migration found: ${researchRelated.join(", ")}`,
   );
-  // Fixed list of the pre-existing migrations: only the Foundation migration.
-  const existing = ["20250101000000_initial_schema.sql"];
+  // Fixed list of the migrations that predate Research Core and Provider Integration:
+  // the Foundation schema and the platform hardening that revokes API access to
+  // the Supabase-provided rls_auto_enable() function.
+  const existing = [
+    "20250101000000_initial_schema.sql",
+    "20261203140000_revoke_rls_auto_enable_execute.sql",
+  ];
   assert(
     names.length === existing.length && existing.every((n) => names.includes(n)),
     `Unexpected migrations: ${names.join(", ")}`,
