@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Supabase drift check (migration or function saved)",
+      "trigger": "PostFileSave",
+      "description": "After a migration or an Edge Function entry point is saved, report whether the hosted project has it.",
+      "matcher": "supabase/(migrations/[^/]+\\.sql|functions/[^/]+/index\\.ts)$",
+      "action": {
+        "type": "agent",
+        "prompt": "A migration or Edge Function file in this repo was just saved. Check the hosted project 'problem-hunter' (project_id gvhszfmmdlfzpcgzglmd) read-only: for a migration file '<timestamp>_<name>.sql', call list_migrations and report whether a hosted migration named '<name>' exists (never compare versions). For supabase/functions/<name>/index.ts, call list_edge_functions and report whether '<name>' is deployed. If it is not applied or deployed yet, say so in one line and remind the user it must reach the hosted project through apply_migration or deploy_edge_function before the spec task is considered done. Do not apply or deploy anything without the user's decision. Keep the answer to two lines."
+      }
+    }
+  ]
+}

@@ -4,10 +4,10 @@
     {
       "name": "Supabase drift check (session start)",
       "trigger": "SessionStart",
-      "description": "At session start, compare the hosted project with the repo and report any difference.",
+      "description": "At session start, compare the hosted project with the repo and always report the result.",
       "action": {
         "type": "agent",
-        "prompt": "Before starting work that touches the backend, check Supabase drift if a hosted project is linked: compare list_migrations (cloud) with the files in supabase/migrations/, and list_edge_functions (cloud) with the directories in supabase/functions/. Report any migration or function that exists on only one side, or whose name or version differs. Do not fix anything without the user's decision. If no project is linked yet or supabase/ does not exist, skip this check silently."
+        "prompt": "At session start, check drift between the hosted Supabase project and this repo. The hosted project is 'problem-hunter' with project_id gvhszfmmdlfzpcgzglmd (a public identifier, not a secret). Use the hosted Supabase tools:\n1. list_migrations: compare with the files in supabase/migrations/ BY NAME. A repo file '<timestamp>_<name>.sql' matches the hosted migration '<name>'. Versions never match, because the hosted version is the apply time, so never report a version difference as drift.\n2. list_edge_functions: compare with the directories in supabase/functions/ that contain an index.ts. Directories like _shared and modules without an index.ts are not functions.\n3. list_tables (public schema): confirm every table created by the repo migrations exists and has RLS enabled.\n4. get_advisors (type security): report any WARN or ERROR finding. The INFO finding 'rls_enabled_no_policy' is expected until later specs add policies. A new WARN such as a re-granted EXECUTE on public.rls_auto_enable() means the platform changed a permission; report it.\nReport: migrations or functions only in the repo (cloud is behind), only in the cloud (cloud is ahead, repo is missing a file), and tables that are missing or have RLS disabled. Do not fix anything without the user's decision. ALWAYS end with one line: 'Supabase drift check: in sync' or 'Supabase drift check: DRIFT FOUND'. If the tools are unavailable or fail, say 'Supabase drift check: COULD NOT RUN' and why. Never skip silently."
       }
     }
   ]
