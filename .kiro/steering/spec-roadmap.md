@@ -46,12 +46,13 @@ The project will be developed through seven focused specifications. Each Spec re
 - Search Provider interface.
 - Tavily adapter.
 - Extraction Provider interface and Tavily extraction.
-- Lightweight public-data adapters: Hacker News (Algolia), GitHub Search (unauthenticated), and World Bank Open Data.
+- Source-type-restricted Tavily search covering communities, Hacker News, GitHub Issues, and review sites.
+- The World Bank Open Data adapter, the only keyless public-data adapter.
 - Provider response normalization.
 - Centralized provider configuration.
 - Error handling, timeouts, and rate limits.
 
-**Expected outcome:** A provider integration layer that allows the application and agents to use Gemini, Tavily, and the public-data adapters without depending on their implementation details.
+**Expected outcome:** A provider integration layer that allows the application and agents to use Gemini, Tavily, and the World Bank adapter without depending on their implementation details.
 
 ## 04\. Research Pipeline
 
@@ -63,6 +64,7 @@ The project will be developed through seven focused specifications. Each Spec re
 - Supabase Queues integration.
 - Sequential stage-based processing.
 - Research orchestration.
+- Cache Provider interface and `SupabaseCacheProvider`, Cache Manager, TTL by category, invalidation, and basic cache metrics.
 - Search Cache.
 - Extraction Cache.
 - AI Analysis Cache.
@@ -70,6 +72,8 @@ The project will be developed through seven focused specifications. Each Spec re
 - Concurrency control.
 - Retry policies and failure recovery.
 - Shared Research Pool infrastructure.
+- Research progress publication through Supabase Realtime, including how anonymous visitors receive it.
+- Edge Function routes `research-create`, `research-status`, the stage worker, and the server-side cache routes `cache-stats` and `cache-invalidate`.
 
 **Expected outcome:** A reliable Research Pipeline capable of executing research workflows through controlled, recoverable jobs while minimizing unnecessary external API consumption.
 
@@ -91,6 +95,7 @@ The project will be developed through seven focused specifications. Each Spec re
 - Market Gap identification.
 - Opportunity generation and evaluation.
 - Evidence auditing and confidence assessment.
+- Edge Function routes `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, and `opportunity-audit`.
 
 **Expected outcome:** A complete intelligence system connecting real problems, supporting evidence, existing solutions, market gaps, and potential business opportunities.
 
@@ -113,6 +118,7 @@ The project will be developed through seven focused specifications. Each Spec re
 - Save and build actions: save (register or download the opportunity file) and "Create with Kiro" (ZIP download).
 - Kiro Spec Export: export an opportunity as `.kiro/specs/<slug>/` (requirements.md, design.md, tasks.md) with evidence references preserved.
 - Export functionality (visitors and registered users, subject to usage limits).
+- Edge Function routes `research-save`, `generate-specification`, and `export-kiro-spec`.
 - Optional authentication experience.
 - Personal Research Library.
 

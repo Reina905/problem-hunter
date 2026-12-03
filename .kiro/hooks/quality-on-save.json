@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Quality check on changed files",
+      "trigger": "PostFileSave",
+      "description": "After the agent saves a source file, run lint, format check, related tests and the owning project's typecheck on the changed files only. `pnpm check` and CI remain the full gate.",
+      "matcher": "\\.(ts|tsx|mts|mjs)$",
+      "timeout": 180,
+      "action": {
+        "type": "command",
+        "command": "node scripts/check-changed.ts"
+      }
+    }
+  ]
+}

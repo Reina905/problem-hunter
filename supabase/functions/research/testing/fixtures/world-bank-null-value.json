@@ -1,0 +1,38 @@
+[
+  {
+    "page": 1,
+    "pages": 1,
+    "per_page": 50,
+    "total": 2,
+    "sourceid": "2",
+    "lastupdated": "2025-01-01"
+  },
+  [
+    {
+      "indicator": {
+        "id": "SL.EMP.SELF.ZS",
+        "value": "Self-employed, total (% of total employment) (modeled ILO estimate)"
+      },
+      "country": { "id": "AR", "value": "Argentina" },
+      "countryiso3code": "ARG",
+      "date": "2024",
+      "value": null,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "SL.EMP.SELF.ZS",
+        "value": "Self-employed, total (% of total employment) (modeled ILO estimate)"
+      },
+      "country": { "id": "AR", "value": "Argentina" },
+      "countryiso3code": "ARG",
+      "date": "2023",
+      "value": 22.4,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    }
+  ]
+]

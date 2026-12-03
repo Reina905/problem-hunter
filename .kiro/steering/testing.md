@@ -87,7 +87,7 @@ Priority areas:
 
 - API request and response schemas.
 - Shared Zod contracts.
-- Provider response normalization, including the public-data adapters (Hacker News, GitHub, World Bank).
+- Provider response normalization, including the World Bank public-data adapter and the source-type filtering of Tavily search results.
 - Agent input and output schemas.
 - Database persistence boundaries.
 - Frontend and backend communication.
@@ -308,7 +308,7 @@ The system must be tested under expected failure conditions.
 Scenarios include:
 
 - Tavily unavailable.
-- Public-data APIs unavailable or rate limited (Hacker News, GitHub, World Bank).
+- World Bank Open Data unavailable or rate limited.
 - Gemini unavailable.
 - Provider rate limits.
 - Database connection failures.

@@ -215,6 +215,87 @@ export function findCycles(files: readonly SourceFile[]): string[][] {
   return cycles;
 }
 
+const PROVIDER_HOST_LITERALS = [
+  "generativelanguage.googleapis.com",
+  "api.tavily.com",
+  "api.worldbank.org",
+] as const;
+const PROVIDER_KEY_NAMES = ["LLM_API_KEY", "SEARCH_API_KEY"] as const;
+
+/**
+ * The one application file allowed to name the credential variables: it maps the already
+ * validated ProviderEnv fields to ProviderConfiguration and reads no environment itself.
+ * Host literals and fetch remain forbidden in it.
+ *
+ * Matched by exact relative path only (Set.has), never by pattern or prefix. It must name
+ * LLM_API_KEY and SEARCH_API_KEY because toProviderConfiguration maps the validated ProviderEnv
+ * fields (env.LLM_API_KEY, env.SEARCH_API_KEY) into ProviderConfiguration.
+ */
+const KEY_NAME_ALLOWED_FILES: ReadonlySet<string> = new Set(["application/provider-settings.ts"]);
+
+const FETCH_CALL_PATTERN = /(^|[^.\w$])fetch\s*\(/;
+const GLOBAL_FETCH_PATTERN = /\bglobalThis\s*\.\s*fetch\b/;
+
+/** Provider coupling in production domain/ and application/ files: fetch, provider hosts, credential names. */
+export function scanProviderCoupling(files: readonly SourceFile[]): Violation[] {
+  const violations: Violation[] = [];
+  for (const file of files) {
+    if (isTestFile(file.path) || layerOf(file.path) === null) continue;
+    if (FETCH_CALL_PATTERN.test(file.text) || GLOBAL_FETCH_PATTERN.test(file.text)) {
+      violations.push({
+        file: file.path,
+        rule: "no-fetch",
+        detail: "fetch call or globalThis.fetch",
+      });
+    }
+    for (const host of PROVIDER_HOST_LITERALS) {
+      if (file.text.includes(host)) {
+        violations.push({ file: file.path, rule: "no-provider-host", detail: host });
+      }
+    }
+    if (KEY_NAME_ALLOWED_FILES.has(file.path)) continue;
+    for (const name of PROVIDER_KEY_NAMES) {
+      if (file.text.includes(name)) {
+        violations.push({ file: file.path, rule: "no-provider-credential-name", detail: name });
+      }
+    }
+  }
+  return violations;
+}
+
+/** Adapters read no environment variable and reach the network only through http-client.ts. */
+export function scanAdapterRules(files: readonly SourceFile[]): Violation[] {
+  const violations: Violation[] = [];
+  for (const file of files) {
+    if (!file.path.startsWith("infra/providers/") || isTestFile(file.path)) continue;
+    const code = stripComments(file.text);
+    if (/\bprocess\s*\.\s*env\b/.test(code) || /\bDeno\s*\.\s*env\b/.test(code)) {
+      violations.push({ file: file.path, rule: "no-env-read", detail: "process.env or Deno.env" });
+    }
+    if (
+      !file.path.endsWith("/http-client.ts") &&
+      (FETCH_CALL_PATTERN.test(code) || GLOBAL_FETCH_PATTERN.test(code))
+    ) {
+      violations.push({
+        file: file.path,
+        rule: "no-global-fetch",
+        detail: "global fetch outside http-client.ts",
+      });
+    }
+  }
+  return violations;
+}
+
+function collectProviderFiles(): SourceFile[] {
+  const directory = resolve(researchRoot, "infra/providers");
+  return readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+    .map((entry) => ({
+      path: `infra/providers/${entry.name}`,
+      text: readFileSync(join(directory, entry.name), "utf8"),
+    }));
+}
+
 function collectFiles(layer: Layer): SourceFile[] {
   const results: SourceFile[] = [];
   const walk = (directory: string): void => {
@@ -252,6 +333,83 @@ describe("Architecture_Test: repository scan", () => {
 
   it("uses a .ts extension on every relative import", () => {
     expect(scanExtensions(files)).toEqual([]);
+  });
+
+  it("has no provider host, fetch, or credential-name coupling in domain and application", () => {
+    expect(scanProviderCoupling(files)).toEqual([]);
+  });
+
+  it("keeps adapters free of environment reads and global fetch", () => {
+    const providerFiles = collectProviderFiles();
+    expect(providerFiles.some((file) => file.path === "infra/providers/http-client.ts")).toBe(true);
+    expect(scanAdapterRules(providerFiles)).toEqual([]);
+  });
+});
+
+describe("Architecture_Test: provider coupling negative checks", () => {
+  const sample = (path: string, text: string): SourceFile[] => [{ path, text }];
+  const rules = (violations: Violation[]): string[] => violations.map((v) => v.rule);
+
+  it.each([
+    ["fetch call", "const r = await fetch(url);", "no-fetch"],
+    ["globalThis.fetch", "const f = globalThis.fetch;", "no-fetch"],
+    [
+      "Gemini host",
+      'const u = "https://generativelanguage.googleapis.com/v1";',
+      "no-provider-host",
+    ],
+    ["Tavily host", 'const u = "https://api.tavily.com/search";', "no-provider-host"],
+    ["World Bank host", 'const u = "https://api.worldbank.org/v2";', "no-provider-host"],
+    ["LLM key name", "const k = env.LLM_API_KEY;", "no-provider-credential-name"],
+    ["search key name", "const k = env.SEARCH_API_KEY;", "no-provider-credential-name"],
+  ])("flags %s in domain and application", (_name, text, rule) => {
+    expect(rules(scanProviderCoupling(sample("domain/x.ts", text)))).toContain(rule);
+    expect(rules(scanProviderCoupling(sample("application/x.ts", text)))).toContain(rule);
+  });
+
+  it("ignores test files and unrelated identifiers", () => {
+    expect(scanProviderCoupling(sample("application/x.test.ts", "fetch(u); LLM_API_KEY"))).toEqual(
+      [],
+    );
+    expect(scanProviderCoupling(sample("application/x.ts", "prefetch(u); a.fetch(u);"))).toEqual(
+      [],
+    );
+  });
+
+  it("allows credential names only in application/provider-settings.ts", () => {
+    const text = "apiKey: env.LLM_API_KEY";
+    expect(scanProviderCoupling(sample("application/provider-settings.ts", text))).toEqual([]);
+    expect(scanProviderCoupling(sample("application/other.ts", text))).not.toEqual([]);
+    for (const path of [
+      "application/provider-settings.ts.bak",
+      "application/sub/provider-settings.ts",
+    ]) {
+      expect(rules(scanProviderCoupling(sample(path, text)))).toContain(
+        "no-provider-credential-name",
+      );
+    }
+  });
+
+  it("flags env reads and global fetch in adapters, but allows fetch in http-client.ts", () => {
+    expect(
+      rules(scanAdapterRules(sample("infra/providers/a.ts", "const k = process.env.X;"))),
+    ).toContain("no-env-read");
+    expect(
+      rules(scanAdapterRules(sample("infra/providers/a.ts", 'const k = Deno.env.get("X");'))),
+    ).toContain("no-env-read");
+    expect(rules(scanAdapterRules(sample("infra/providers/a.ts", "await fetch(u);")))).toContain(
+      "no-global-fetch",
+    );
+    expect(
+      rules(scanAdapterRules(sample("infra/providers/a.ts", "const f = globalThis.fetch;"))),
+    ).toContain("no-global-fetch");
+    expect(scanAdapterRules(sample("infra/providers/http-client.ts", "await fetch(u);"))).toEqual(
+      [],
+    );
+    expect(
+      scanAdapterRules(sample("infra/providers/a.test.ts", "process.env.X; fetch(u);")),
+    ).toEqual([]);
+    expect(scanAdapterRules(sample("infra/providers/a.ts", "// no process.env here"))).toEqual([]);
   });
 });
 

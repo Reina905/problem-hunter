@@ -1,0 +1,42 @@
+[
+  {
+    "page": 1,
+    "pages": 1,
+    "per_page": 50,
+    "total": 3,
+    "sourceid": "2",
+    "lastupdated": "2025-01-01"
+  },
+  [
+    {
+      "indicator": { "id": "NY.GDP.PCAP.CD", "value": "GDP per capita (current US$)" },
+      "country": { "id": "BR", "value": "Brazil" },
+      "countryiso3code": "BRA",
+      "date": "2023",
+      "value": 10412.3,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": { "id": "NY.GDP.PCAP.CD", "value": "GDP per capita (current US$)" },
+      "country": { "id": "BR", "value": "Brazil" },
+      "countryiso3code": "BRA",
+      "date": "2022",
+      "value": 8917.7,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": { "id": "NY.GDP.PCAP.CD", "value": "GDP per capita (current US$)" },
+      "country": { "id": "1W", "value": "World" },
+      "countryiso3code": "WLD",
+      "date": "2023",
+      "value": 13138.0,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    }
+  ]
+]

@@ -1,0 +1,10 @@
+{
+  "promptFeedback": {
+    "blockReason": "PROHIBITED_CONTENT"
+  },
+  "usageMetadata": {
+    "promptTokenCount": 95,
+    "totalTokenCount": 95
+  },
+  "modelVersion": "gemini-test-model-001"
+}

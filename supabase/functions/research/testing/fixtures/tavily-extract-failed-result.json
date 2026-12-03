@@ -1,0 +1,11 @@
+{
+  "results": [],
+  "failed_results": [
+    {
+      "url": "https://example.com/blog/invoicing-pain",
+      "error": "Failed to fetch url"
+    }
+  ],
+  "response_time": 0.4,
+  "request_id": "fixture-request-0002"
+}

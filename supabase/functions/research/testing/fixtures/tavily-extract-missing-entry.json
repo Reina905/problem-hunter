@@ -1,0 +1,11 @@
+{
+  "results": [
+    {
+      "url": "https://example.org/some-other-page",
+      "raw_content": "Content for a URL that was not requested."
+    }
+  ],
+  "failed_results": [],
+  "response_time": 0.5,
+  "request_id": "fixture-request-0003"
+}

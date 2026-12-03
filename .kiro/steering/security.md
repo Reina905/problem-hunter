@@ -180,7 +180,7 @@ Mandatory practices:
 - Apply connection and response timeouts.
 - Limit response sizes.
 - Restrict access to internal infrastructure and cloud metadata endpoints.
-- Call public-data adapters (Hacker News, GitHub, World Bank) only on their fixed, allow-listed hosts.
+- Call provider and public-data adapters (Gemini, Tavily, World Bank) only on their fixed, allow-listed hosts.
 
 Prefer provider-managed extraction when appropriate.
 

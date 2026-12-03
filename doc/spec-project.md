@@ -60,8 +60,8 @@ Problem Hunter is a chimera. It stitches together sources and technologies that 
 | Body Part | Source | Agent | Signal |
 |---|---|---|---|
 | Human complaints | Reddit, Quora, forums and communities (Tavily) | Pain Hunter | What people struggle with. |
-| Developer demand | GitHub Issues (unauthenticated GitHub Search API) | Pain Hunter | Unmet needs in existing tools. |
-| Tech community discussion | Hacker News (Algolia API) | Pain Hunter | Problems and workarounds. |
+| Developer demand | GitHub Issues, reached through Tavily search restricted to github.com issue and discussion pages | Pain Hunter | Unmet needs in existing tools. |
+| Tech community discussion | Hacker News, reached through Tavily search restricted to news.ycombinator.com | Pain Hunter | Problems and workarounds. |
 | Reviews and pricing | G2, Capterra, Product Hunt (Tavily) | Market Hunter | Competitor limitations and pricing. |
 | Economic context | World Bank Open Data (official API) | Market Hunter | Audience and market context. |
 
@@ -184,7 +184,7 @@ Edge Functions will coordinate research through small, controlled jobs. A comple
 
 ## 4. Provider Architecture
 
-Problem Hunter will use interfaces to decouple its logic from external services. Initially, only the Gemini and Tavily adapters will be implemented.
+Problem Hunter will use interfaces to decouple its logic from external services. Initially, only the Gemini and Tavily adapters and the keyless World Bank Open Data adapter (official economic indicators) will be implemented.
 
 ### 4.1 LLM Provider
 
@@ -244,6 +244,20 @@ Extraction will only be performed on content accessible through the mechanisms p
 ### 4.4 Centralized Configuration
 
 Providers will be initialized through a configuration layer. Agent logic must never depend directly on Tavily or Gemini.
+
+### 4.5 Economic Data Provider
+
+The World Bank Open Data API is the only keyless public-data adapter. It supplies official indicators (for example GDP per capita `NY.GDP.PCAP.CD`, Internet users `IT.NET.USER.ZS`, and self-employed workers `SL.EMP.SELF.ZS`) for audience sizing and economic context.
+
+Interface:
+
+```typescript
+interface EconomicDataProvider {
+  getIndicator(input: IndicatorRequest): Promise<IndicatorObservation[]>;
+}
+```
+
+The adapter sends requests only to `api.worldbank.org`, needs no credential, and follows the same normalization, validation, timeout, and cache rules as the other providers. A year without a reported value is returned as null, never as zero or an estimate.
 
 ---
 
@@ -477,8 +491,7 @@ Problem Hunter will use web search and available official connectors to discover
 | Source | Method |
 |---|---|
 | Reddit | Web search and accessible content. |
-| Hacker News | Hacker News Algolia API (public, no authentication). |
-| GitHub | Unauthenticated GitHub Search API. |
+| Hacker News, GitHub Issues | Tavily search restricted by source type (`tech_community`, `developer_issues`). |
 | World Bank | Official API. |
 | Product Hunt | Web search and accessible content. |
 | G2 / Capterra | Web search and accessible pages. |
@@ -489,7 +502,7 @@ Search engines will discover sources, official APIs will provide data when avail
 
 The system will not attempt to bypass authentication, technical restrictions, or platform terms of service.
 
-Public read-only endpoints that do not require authentication (World Bank Open Data API, Hacker News Algolia API, and unauthenticated GitHub Search API) are accessed via lightweight HTTP adapters alongside Tavily, without requiring additional API keys or external infrastructure.
+The World Bank Open Data API is the only keyless public-data adapter. It is accessed through a lightweight HTTP adapter alongside Tavily, without requiring additional API keys or external infrastructure. Hacker News and GitHub Issues are reached through Tavily search restricted to their domains, not through separate adapters.
 
 ---
 
@@ -554,7 +567,7 @@ Responsibilities:
 9. Identify consequences and improvised solutions.
 10. Link each problem to its original supporting evidence.
 
-**Sources:** community discussions and forums (Tavily), GitHub Issues (unauthenticated GitHub Search API), and Hacker News (Algolia API).
+**Sources:** community discussions and forums, GitHub Issues, and Hacker News, all reached through Tavily search restricted by source type.
 
 **Output:** Structured Problem Database.
 
@@ -1160,6 +1173,8 @@ Operations will be implemented through Supabase Edge Functions.
 
 Cache administration operations will be exclusively server-side. These names represent conceptual routes and may be adjusted during implementation. All endpoints must validate permissions, usage limits, and record ownership.
 
+Route ownership by spec: Spec 4 owns `research-create`, `research-status`, the stage worker, `cache-stats` and `cache-invalidate`. Spec 5 owns `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence` and `opportunity-audit`. Spec 6 owns `research-save`, `generate-specification` and `export-kiro-spec`. Spec 7 verifies all of them.
+
 ---
 
 ## 19. Kiro Integration
@@ -1172,8 +1187,8 @@ Specifications will be organized into seven specs, executed in order:
 
 1. Foundation: monorepo, Next.js, Supabase, database migrations, shared contracts.
 2. Research Core: research sessions, configuration, lifecycle and use cases.
-3. Provider Integration: LLM, search and extraction providers (Gemini, Tavily), plus the lightweight public-data adapters.
-4. Research Pipeline: jobs, queues, stage-based orchestration, Research Cache Layer, request deduplication, Shared Research Pool.
+3. Provider Integration: LLM, search and extraction providers (Gemini, Tavily), source-type-restricted Tavily search covering Hacker News and GitHub Issues, and the one keyless public-data adapter (World Bank Open Data).
+4. Research Pipeline: jobs, queues, stage-based orchestration, Research Cache Layer (cache provider, TTL by category, invalidation, metrics), request deduplication, Shared Research Pool, progress publication, and the `research-create`, `research-status`, worker and cache administration routes.
 5. Evidence and Opportunities: the four agents, Evidence Registry, Claims System, market gaps, opportunity generation and evaluation, audit.
 6. Application: user interface, Product Specification Generator, Kiro Spec Export, exports, optional authentication, personal library.
 7. Security and Hardening: RLS verification, anonymous sessions, SSRF and prompt-injection protection, rate limits, security and reliability testing.
@@ -1202,6 +1217,8 @@ They will be used for:
 - Testing.
 - Schema validation.
 - Quality checks.
+
+Quality hook: `.kiro/hooks/quality-on-save.json` runs `node scripts/check-changed.ts` after the agent saves a TypeScript file. It runs eslint, prettier, `vitest related` and the owning project's type check on changed files only. It covers only edits made by the agent in Kiro. `pnpm check` and the GitHub Actions workflow (`.github/workflows/ci.yml`) are the full gate.
 
 Supabase drift guard: the hosted Supabase power can change the cloud project (schema, policies, Edge Functions, secrets) without leaving a file in the repo. Three hooks keep the repo as the source of truth:
 

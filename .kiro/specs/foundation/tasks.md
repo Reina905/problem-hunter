@@ -156,7 +156,7 @@ The design's seven Correctness Properties are exhaustive or parametrized tests o
     - _Requirements: 7.6, 7.8, 7.9_
 
   - [x] 8.2 Implement the Hook_Guard_Check
-    - Create `scripts/check-hooks.ts` asserting exactly three JSON files in `.kiro/hooks/`, each valid hook configuration and not disabled; print file name and failed condition and exit non-zero otherwise
+    - Create `scripts/check-hooks.ts` asserting that each of the three named drift-guard JSON files in `.kiro/hooks/` exists, is valid hook configuration, and is not disabled (other hook files are allowed); print file name and failed condition and exit non-zero otherwise
     - _Requirements: 12.1, 12.4, 12.5, 12.6_
 
   - [x] 8.3 Implement the secret-pattern scan
@@ -170,7 +170,7 @@ The design's seven Correctness Properties are exhaustive or parametrized tests o
 
   - [x] 8.5 Write tests for the Hook_Guard_Check
     - **Property 7: Hook guard completeness**
-    - Cover the guarded state, a missing hook, a malformed hook, a disabled hook, and a fourth hook
+    - Cover the guarded state, a missing hook, a malformed hook, a disabled hook, and an unrelated extra hook
     - **Validates: Requirements 12.1, 12.5, 12.6, 12.8**
 
   - [x] 8.6 Write tests for the secret scan and the no-PBT-dependency rule

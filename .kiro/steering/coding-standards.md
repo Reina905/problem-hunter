@@ -206,7 +206,7 @@ External provider integrations must follow their defined interfaces.
 - Never expose provider credentials.
 - Keep provider-specific implementation details outside business logic.
 
-Do not introduce additional providers without an explicit architectural decision. The keyless public-data adapters (Hacker News Algolia, GitHub Search, World Bank) are already approved and must follow the same normalization, validation, timeout, and cache rules.
+Do not introduce additional providers without an explicit architectural decision. The keyless World Bank Open Data adapter is already approved and must follow the same normalization, validation, timeout, and cache rules. Hacker News and GitHub Issues are reached through Tavily search, not a separate adapter.
 
 ## 12\. Security Standards
 

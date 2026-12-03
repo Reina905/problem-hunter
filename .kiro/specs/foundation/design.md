@@ -2,7 +2,7 @@
 
 ## Overview
 
-Foundation establishes the technical base for Problem Hunter: a pnpm workspace monorepo containing a minimal Next.js application shell, a shared Zod contracts package that runs identically on Node.js and Deno, a Supabase backend structure with the complete initial PostgreSQL schema (RLS enabled, deny-by-default), a minimal Health Edge Function that proves the contracts package works across runtimes, a strict TypeScript/lint/format/test toolchain, environment and secrets management, the three Supabase drift-guard Kiro hooks, and contributor documentation.
+Foundation establishes the technical base for Problem Hunter: a pnpm workspace monorepo containing a minimal Next.js application shell, a shared Zod contracts package that runs identically on Node.js and Deno, a Supabase backend structure with the complete initial PostgreSQL schema (RLS enabled, deny-by-default), a minimal Health Edge Function that proves the contracts package works across runtimes, a strict TypeScript/lint/format/test toolchain, environment and secrets management, the three Supabase drift-guard Kiro hooks (plus the changed-files quality hook, which the guard allows), and contributor documentation.
 
 Foundation deliberately excludes business logic: no research orchestration, no provider adapters, no cache logic, no agent logic, and no RLS *policies* (only RLS being *enabled* with no permissive policy, which is itself the deny-by-default posture). Those are the responsibility of Specs 02–07, per `.kiro/steering/spec-roadmap.md`.
 
@@ -122,7 +122,7 @@ A Zod schema (in `packages/contracts`, since both `apps/web`'s server-side code 
 
 ### Drift-guard hooks
 
-The three hooks already present in `.kiro/hooks/` (`supabase-drift-session-check.json`, `supabase-drift-after-cloud-change.json`, `supabase-block-ddl-via-sql.json`) satisfy Requirement 12.1's "exactly three Drift_Guard_Hooks" and the Guarded_State definition. Foundation's `Hook_Guard_Check` (a Vitest unit test, not a Kiro hook itself) reads `.kiro/hooks/*.json`, parses each as JSON, and asserts:
+The three hooks already present in `.kiro/hooks/` (`supabase-drift-session-check.json`, `supabase-drift-after-cloud-change.json`, `supabase-block-ddl-via-sql.json`) satisfy Requirement 12.1 and the Guarded_State definition. The guard checks these three file names; other hook files, such as `quality-on-save.json`, are allowed and not inspected. Foundation's `Hook_Guard_Check` (a Vitest unit test, not a Kiro hook itself) reads `.kiro/hooks/*.json`, parses each as JSON, and asserts:
 
 - Exactly 3 files exist in the directory.
 - Each parses as valid JSON matching the hook schema shape (`version`, `hooks[]` with `name`, `trigger`, `action.type`).
@@ -355,7 +355,7 @@ Per `.kiro/steering/testing.md` §12, Foundation does not add a property-based t
 
 ### Property 7: Hook guard completeness
 
-*For all* states of `.kiro/hooks/` consisting of exactly the three committed Drift_Guard_Hook files, each present, parseable, and not explicitly disabled, the Hook_Guard_Check SHALL pass; for a state with a missing hook, a malformed hook, a disabled hook, or a fourth hook file, the Hook_Guard_Check SHALL fail and name the offending file and condition.
+*For all* states of `.kiro/hooks/` containing the three named Drift_Guard_Hook files, each present, parseable, and not explicitly disabled, the Hook_Guard_Check SHALL pass; for a state with a missing hook, a malformed hook, or a disabled hook among the named files, the Hook_Guard_Check SHALL fail and name the offending file and condition.
 
 **Validates: Requirements 12.1, 12.5, 12.6, 12.8**
 
@@ -385,7 +385,7 @@ Foundation establishes the error-handling conventions that later specs build on,
 - `BackendEnvSchema` / `parseBackendEnv`: one fully valid fixture; parametrized per-variable missing/malformed cases (Property 5).
 - `classifyDatabaseUrl`: local, isolated, hosted, unrecognized, malformed, missing (Property 6).
 - Migration_Safety_Check: parametrized fixtures per statement type × marker presence × empty-description marker × safe-only migration (Property 4).
-- Hook_Guard_Check: guarded state, missing hook, malformed hook, disabled hook, fourth hook (Property 7).
+- Hook_Guard_Check: guarded state, missing hook, malformed hook, disabled hook, unrelated extra hook allowed (Property 7).
 - Secret-pattern scan: fixture file with a fake key pattern must fail; a clean fixture must pass.
 - No-PBT-dependency check: asserts no known PBT package names appear in any workspace `package.json`.
 

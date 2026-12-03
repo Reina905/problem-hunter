@@ -50,7 +50,8 @@ Deno.test("mod.ts re-exports nothing from testing/", () => {
 
 Deno.test("mod.ts imports no Supabase client or provider SDK", () => {
   const forbidden = /supabase|gemini|generative-ai|tavily|openai|@google/i;
-  const offending = specifiers(modSource).filter((s) => forbidden.test(s));
+  // Bare package specifiers only: relative paths may legitimately name a provider adapter file.
+  const offending = specifiers(modSource).filter((s) => !s.startsWith(".") && forbidden.test(s));
   assert(offending.length === 0, `mod.ts imports forbidden modules: ${offending.join(", ")}`);
   assert(!/infra\/[^"']*(supabase|repository)/i.test(modSource), "mod.ts exports a repository");
 });
@@ -69,6 +70,12 @@ Deno.test("mod.ts exposes the use case factories, errorMapper, and default imple
     "cryptoCredentialGenerator",
     "subtleCredentialHasher",
     "makeStaticScopeLimitsProvider",
+    "makeProviderFactory",
+    "ProviderError",
+    "providerErrorToFailureCode",
+    "SOURCE_CATALOG",
+    "isAcceptableExtractionUrl",
+    "createGuardedHttpClient",
   ] as const;
   const exported = core as Record<string, unknown>;
   for (const name of expected) {
@@ -101,19 +108,23 @@ Deno.test("no Supabase repository implementation exists in the research director
   assert(offending.length === 0, `Supabase usage in research/: ${offending.join(", ")}`);
 });
 
-Deno.test("no migration was added by Research Core", async () => {
+Deno.test("no migration was added by Research Core or Provider Integration", async () => {
   const migrations = new URL("supabase/migrations/", repoRoot);
   const names: string[] = [];
   for await (const entry of Deno.readDir(migrations)) {
     if (entry.isFile && entry.name.endsWith(".sql")) names.push(entry.name);
   }
-  const researchRelated = names.filter((n) => /research[-_]?core/i.test(n));
+  const researchRelated = names.filter((n) => /research[-_]?core|provider/i.test(n));
   assert(
     researchRelated.length === 0,
-    `Research Core migration found: ${researchRelated.join(", ")}`,
+    `Research Core or provider migration found: ${researchRelated.join(", ")}`,
   );
-  // Only the Foundation migration is expected at this point.
-  assert(names.length === 1, `Unexpected migrations: ${names.join(", ")}`);
+  // Fixed list of the pre-existing migrations: only the Foundation migration.
+  const existing = ["20250101000000_initial_schema.sql"];
+  assert(
+    names.length === existing.length && existing.every((n) => names.includes(n)),
+    `Unexpected migrations: ${names.join(", ")}`,
+  );
 });
 
 Deno.test("apps/web contains no Research Core import", async () => {
@@ -131,3 +142,59 @@ Deno.test("apps/web contains no Research Core import", async () => {
   }
   assert(offending.length === 0, `Research Core import in apps/web: ${offending.join(", ")}`);
 });
+
+const PROVIDER_CREDENTIAL_VARIABLES = [
+  "LLM_API_KEY",
+  "SEARCH_API_KEY",
+  "SUPABASE_SERVICE_ROLE_KEY",
+];
+
+Deno.test("apps/web reads no provider credential variable", async () => {
+  const webDir = new URL("apps/web/", repoRoot);
+  const skip = new Set(["node_modules", ".next"]);
+  const offending: string[] = [];
+  for await (const file of walk(webDir, skip)) {
+    if (!/\.(ts|tsx|js|jsx|mjs)$/.test(file.pathname)) continue;
+    const source = await Deno.readTextFile(file);
+    if (PROVIDER_CREDENTIAL_VARIABLES.some((name) => source.includes(name))) {
+      offending.push(file.pathname);
+    }
+  }
+  assert(offending.length === 0, `Credential variable in apps/web: ${offending.join(", ")}`);
+});
+
+Deno.test(
+  "no package.json gains a provider SDK or a runtime dependency beyond the allow-list",
+  async () => {
+    // Allow-list of runtime dependencies that existed before Provider Integration.
+    const allowed: Record<string, readonly string[]> = {
+      "package.json": [],
+      "packages/contracts/package.json": ["zod"],
+      "apps/web/package.json": ["@problem-hunter/contracts", "next", "react", "react-dom"],
+    };
+    const found: string[] = [];
+    for await (const file of walk(repoRoot, new Set(["node_modules", ".next", ".git"]))) {
+      if (file.pathname.endsWith("/package.json")) {
+        found.push(file.pathname.slice(repoRoot.pathname.length));
+      }
+    }
+    for (const path of found) {
+      const expected = allowed[path];
+      assert(expected !== undefined, `Unexpected package.json: ${path}`);
+      const manifest = JSON.parse(await Deno.readTextFile(new URL(path, repoRoot)));
+      for (const section of ["dependencies", "devDependencies", "optionalDependencies"]) {
+        for (const name of Object.keys(manifest[section] ?? {})) {
+          assert(
+            !/gemini|generative-ai|tavily|openai|@google/i.test(name),
+            `${path} declares provider SDK ${name}`,
+          );
+        }
+      }
+      const runtime = Object.keys(manifest.dependencies ?? {}).sort();
+      assert(
+        JSON.stringify(runtime) === JSON.stringify([...expected].sort()),
+        `${path} runtime dependencies changed: ${runtime.join(", ")}`,
+      );
+    }
+  },
+);

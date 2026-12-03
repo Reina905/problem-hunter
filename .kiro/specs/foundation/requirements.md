@@ -34,7 +34,7 @@ Expected outcome: a functional, well-organized monorepo that is ready for featur
 - **Drift_Guard_Hooks**: The Kiro hooks in `.kiro/hooks/` that keep the repository synchronized with the hosted Supabase project.
 - **Contributor_Guide**: The documentation that explains setup, commands, structure, and contribution rules.
 - **Hook_Guard_Check**: The Quality_Check that verifies the guarded state of the Drift_Guard_Hooks.
-- **Guarded_State**: The state in which exactly three Drift_Guard_Hooks exist in `.kiro/hooks/` and each hook file is present, valid, and enabled.
+- **Guarded_State**: The state in which each of the three named Drift_Guard_Hook files (`supabase-block-ddl-via-sql.json`, `supabase-drift-after-cloud-change.json`, `supabase-drift-session-check.json`) exists in `.kiro/hooks/` and is present, valid, and enabled. Other hook files are allowed.
 - **Data_Losing_Statement**: A SQL statement in a Migration that alters an existing table in a way that can lose data: `DROP TABLE`, `DROP COLUMN`, `ALTER COLUMN ... TYPE` that narrows the column type, `TRUNCATE`, or `DELETE` without a `WHERE` clause or against existing rows.
 - **Data_Safety_Marker**: A SQL comment line of the form `-- data-safety: <backup|preserve> <description>` inside a Migration, where `<description>` is non-empty and names the backup or data-preserving step.
 - **Migration_Safety_Check**: The Quality_Check that detects Data_Losing_Statements in Migrations and verifies the presence of a Data_Safety_Marker.
@@ -239,14 +239,14 @@ Expected outcome: a functional, well-organized monorepo that is ready for featur
 
 #### Acceptance Criteria
 
-1. THE Monorepo SHALL keep exactly three Drift_Guard_Hooks in `.kiro/hooks/` that guard the Supabase cloud project against changes that lack repository files, and SHALL keep them in the Guarded_State.
+1. THE Monorepo SHALL keep the three named Drift_Guard_Hooks in `.kiro/hooks/` that guard the Supabase cloud project against changes that lack repository files, and SHALL keep them in the Guarded_State.
 2. WHERE a Kiro hook runs type checking, linting, or tests, THE hook SHALL trigger on source file save or on task completion and SHALL run only the Quality_Check relevant to the changed files.
 3. THE Contributor_Guide SHALL list the Quality_Checks that must pass before a change is integrated: type checking, linting, format verification, unit and contract tests, and migration consistency.
 4. IF a Quality_Check fails, THEN THE Quality_Check command SHALL exit with a non-zero status code and print the failing file and rule.
-5. WHEN the Hook_Guard_Check runs, THE Hook_Guard_Check SHALL verify that exactly three Drift_Guard_Hooks exist and that each hook file is present, parses as valid hook configuration, and is enabled.
-6. IF a Drift_Guard_Hook is missing, malformed, or disabled, or the number of Drift_Guard_Hooks is not three, THEN THE Hook_Guard_Check SHALL exit with a non-zero status code and print the hook file name and the failed condition.
+5. WHEN the Hook_Guard_Check runs, THE Hook_Guard_Check SHALL verify that each of the three named Drift_Guard_Hooks exists and that its hook file is present, parses as valid hook configuration, and is enabled.
+6. IF a Drift_Guard_Hook is missing, malformed, or disabled, THEN THE Hook_Guard_Check SHALL exit with a non-zero status code and print the hook file name and the failed condition.
 7. THE aggregate Quality_Check SHALL include the Hook_Guard_Check.
-8. THE Foundation SHALL include unit tests of the Hook_Guard_Check covering the Guarded_State, a missing hook, a malformed hook, a disabled hook, and a fourth hook.
+8. THE Foundation SHALL include unit tests of the Hook_Guard_Check covering the Guarded_State, a missing hook, a malformed hook, a disabled hook, and an unrelated extra hook (allowed; it does not substitute for a missing named hook).
 
 ### Requirement 13: Repository Documentation and Contributor Guidelines
 

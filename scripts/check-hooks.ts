@@ -1,17 +1,24 @@
 /**
  * Hook_Guard_Check.
  *
- * Verifies the Guarded_State of `.kiro/hooks/`: exactly three JSON files,
- * each a valid hook configuration and not disabled.
+ * Verifies the Guarded_State of `.kiro/hooks/`: each of the three named
+ * drift-guard hook files exists, is a valid hook configuration, and is not
+ * disabled. Other hook files (for example quality hooks) are allowed and are
+ * not inspected by this guard.
  *
  * Run directly with Node (>= 22.18 strips TypeScript types natively):
  *   node scripts/check-hooks.ts [hooksDir]
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const EXPECTED_HOOK_COUNT = 3;
+/** The Supabase drift-guard hooks that must always exist and stay enabled. */
+export const REQUIRED_DRIFT_GUARD_HOOKS: readonly string[] = [
+  "supabase-block-ddl-via-sql.json",
+  "supabase-drift-after-cloud-change.json",
+  "supabase-drift-session-check.json",
+];
 
 export interface HookViolation {
   /** File name, or the directory name for directory-level conditions. */
@@ -98,29 +105,23 @@ export function checkHooks(hooksDir: string): HookCheckResult {
   const violations: HookViolation[] = [];
   const dirLabel = hooksDir;
 
-  let names: string[];
   try {
-    names = readdirSync(hooksDir)
-      .filter((name) => name.endsWith(".json"))
-      .sort();
+    readdirSync(hooksDir);
   } catch {
     return {
       ok: false,
       violations: [{ file: dirLabel, condition: "hooks directory is missing or unreadable" }],
     };
   }
-
-  if (names.length !== EXPECTED_HOOK_COUNT) {
-    violations.push({
-      file: dirLabel,
-      condition: `expected exactly ${EXPECTED_HOOK_COUNT} hook files, found ${names.length}`,
-    });
-  }
-
-  for (const name of names) {
+  for (const name of REQUIRED_DRIFT_GUARD_HOOKS) {
+    const path = join(hooksDir, name);
+    if (!existsSync(path)) {
+      violations.push({ file: name, condition: "missing: required drift-guard hook not found" });
+      continue;
+    }
     let content: string;
     try {
-      content = readFileSync(join(hooksDir, name), "utf8");
+      content = readFileSync(path, "utf8");
     } catch {
       violations.push({ file: name, condition: "malformed: file is unreadable" });
       continue;
@@ -129,7 +130,6 @@ export function checkHooks(hooksDir: string): HookCheckResult {
       violations.push({ file: name, condition });
     }
   }
-
   return { ok: violations.length === 0, violations };
 }
 
@@ -137,7 +137,9 @@ function main(): void {
   const hooksDir = resolve(process.argv[2] ?? join(process.cwd(), ".kiro", "hooks"));
   const result = checkHooks(hooksDir);
   if (result.ok) {
-    console.log(`Hook guard OK: ${EXPECTED_HOOK_COUNT} drift-guard hooks present and enabled.`);
+    console.log(
+      `Hook guard OK: ${REQUIRED_DRIFT_GUARD_HOOKS.length} drift-guard hooks present and enabled.`,
+    );
     return;
   }
   for (const violation of result.violations) {

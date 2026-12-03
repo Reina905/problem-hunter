@@ -1,12 +1,12 @@
 /**
  * Property 7: Hook guard completeness.
- * Validates: Requirements 12.1, 12.5, 12.6, 12.8
+ * Validates: Requirements 12.1, 12.5, 12.6, 12.8 (named hooks; extra hooks allowed)
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkHooks, EXPECTED_HOOK_COUNT } from "./check-hooks.ts";
+import { checkHooks, REQUIRED_DRIFT_GUARD_HOOKS } from "./check-hooks.ts";
 
 const hookFile = (overrides: Record<string, unknown> = {}): string =>
   JSON.stringify({
@@ -21,7 +21,8 @@ const hookFile = (overrides: Record<string, unknown> = {}): string =>
     ],
   });
 
-const NAMES = ["hook-a.json", "hook-b.json", "hook-c.json"] as const;
+const [HOOK_A, HOOK_B, HOOK_C] = REQUIRED_DRIFT_GUARD_HOOKS as [string, string, string];
+const NAMES = [HOOK_A, HOOK_B, HOOK_C] as const;
 
 let dir: string;
 
@@ -43,59 +44,59 @@ describe("Hook_Guard_Check", () => {
     expect(checkHooks(dir)).toEqual({ ok: true, violations: [] });
   });
 
-  it("reports a missing hook with the directory-level count condition", () => {
+  it("reports a missing named hook by file name", () => {
     writeGuarded();
-    rmSync(join(dir, "hook-c.json"));
+    rmSync(join(dir, HOOK_C));
     const result = checkHooks(dir);
     expect(result.ok).toBe(false);
     expect(result.violations).toEqual([
-      {
-        file: dir,
-        condition: `expected exactly ${EXPECTED_HOOK_COUNT} hook files, found 2`,
-      },
+      { file: HOOK_C, condition: "missing: required drift-guard hook not found" },
     ]);
   });
 
   it("reports a malformed hook by file name", () => {
     writeGuarded();
-    writeFileSync(join(dir, "hook-b.json"), "{ not json");
+    writeFileSync(join(dir, HOOK_B), "{ not json");
     const result = checkHooks(dir);
     expect(result.ok).toBe(false);
-    expect(result.violations).toEqual([
-      { file: "hook-b.json", condition: "malformed: not valid JSON" },
-    ]);
+    expect(result.violations).toEqual([{ file: HOOK_B, condition: "malformed: not valid JSON" }]);
   });
 
   it("reports a structurally invalid hook as malformed", () => {
     writeGuarded();
-    writeFileSync(join(dir, "hook-a.json"), hookFile({ action: { type: "command" } }));
+    writeFileSync(join(dir, HOOK_A), hookFile({ action: { type: "command" } }));
     const result = checkHooks(dir);
     expect(result.ok).toBe(false);
     expect(result.violations).toEqual([
-      { file: "hook-a.json", condition: "malformed: hooks[0].action.command is missing" },
+      { file: HOOK_A, condition: "malformed: hooks[0].action.command is missing" },
     ]);
   });
 
   it("reports a disabled hook by file name", () => {
     writeGuarded();
-    writeFileSync(join(dir, "hook-c.json"), hookFile({ enabled: false }));
+    writeFileSync(join(dir, HOOK_C), hookFile({ enabled: false }));
     const result = checkHooks(dir);
     expect(result.ok).toBe(false);
     expect(result.violations).toEqual([
-      { file: "hook-c.json", condition: "disabled: hooks[0] is disabled" },
+      { file: HOOK_C, condition: "disabled: hooks[0] is disabled" },
     ]);
   });
 
-  it("reports a fourth hook with the directory-level count condition", () => {
+  it("allows an unrelated extra hook, even a disabled or malformed one", () => {
     writeGuarded();
-    writeFileSync(join(dir, "hook-d.json"), hookFile());
-    const result = checkHooks(dir);
-    expect(result.ok).toBe(false);
-    expect(result.violations).toEqual([
-      {
-        file: dir,
-        condition: `expected exactly ${EXPECTED_HOOK_COUNT} hook files, found 4`,
-      },
+    writeFileSync(join(dir, "quality-on-save.json"), hookFile());
+    expect(checkHooks(dir)).toEqual({ ok: true, violations: [] });
+    writeFileSync(join(dir, "quality-on-save.json"), hookFile({ enabled: false }));
+    expect(checkHooks(dir).ok).toBe(true);
+    writeFileSync(join(dir, "quality-on-save.json"), "{ not json");
+    expect(checkHooks(dir).ok).toBe(true);
+  });
+  it("does not accept an extra hook as a substitute for a missing named hook", () => {
+    writeGuarded();
+    rmSync(join(dir, HOOK_A));
+    writeFileSync(join(dir, "hook-a-copy.json"), hookFile());
+    expect(checkHooks(dir).violations).toEqual([
+      { file: HOOK_A, condition: "missing: required drift-guard hook not found" },
     ]);
   });
 

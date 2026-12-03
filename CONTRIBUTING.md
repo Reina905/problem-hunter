@@ -45,20 +45,21 @@ This guide covers setup, commands, repository structure, and the rules every cha
 
 Run these from the repository root.
 
-| Script                  | Purpose                                                                                                           |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `pnpm typecheck`        | Type checks `packages/contracts` and `apps/web`, the root scripts, and the Edge Functions (`deno check`).         |
-| `pnpm lint`             | Runs ESLint on the whole repository. Explicit `any` and unused variables are errors.                              |
-| `pnpm format:check`     | Verifies Prettier formatting without changing files.                                                              |
-| `pnpm format`           | Applies Prettier formatting.                                                                                      |
-| `pnpm test`             | Runs Vitest unit and contract tests, then the Deno tests for Edge Functions. Needs no network or provider keys.   |
-| `pnpm test:db`          | Runs database tests against the local database. Refuses to run unless the target is classified local or isolated. |
-| `pnpm check:migrations` | Migration safety check: fails on a data-losing statement without a preceding data-safety marker.                  |
-| `pnpm check:hooks`      | Hook guard check: verifies exactly three enabled, valid drift-guard hooks exist in `.kiro/hooks/`.                |
-| `pnpm check:secrets`    | Scans Git-tracked files for known secret patterns.                                                                |
-| `pnpm check:schema`     | Verifies the local database schema matches the schema produced by the committed migrations.                       |
-| `pnpm check`            | Aggregate quality check: runs all of the scripts above except `build` and `format`.                               |
-| `pnpm build`            | Produces a production build of the web application.                                                               |
+| Script                  | Purpose                                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm typecheck`        | Type checks `packages/contracts` and `apps/web`, the root scripts, and the Edge Functions (`deno check`).                                                                      |
+| `pnpm lint`             | Runs ESLint on the whole repository. Explicit `any` and unused variables are errors.                                                                                           |
+| `pnpm format:check`     | Verifies Prettier formatting without changing files.                                                                                                                           |
+| `pnpm format`           | Applies Prettier formatting.                                                                                                                                                   |
+| `pnpm test`             | Runs Vitest unit and contract tests, then the Deno tests for Edge Functions. Needs no network or provider keys.                                                                |
+| `pnpm test:db`          | Runs database tests against the local database. Refuses to run unless the target is classified local or isolated.                                                              |
+| `pnpm check:migrations` | Migration safety check: fails on a data-losing statement without a preceding data-safety marker.                                                                               |
+| `pnpm check:hooks`      | Hook guard check: verifies the three named drift-guard hooks exist, are valid, and are enabled.                                                                                |
+| `pnpm check:changed`    | Fast check of files changed since HEAD: eslint, prettier, related tests, and the owning project's type check. Run by the Kiro quality hook. Not a substitute for `pnpm check`. |
+| `pnpm check:secrets`    | Scans Git-tracked files for known secret patterns.                                                                                                                             |
+| `pnpm check:schema`     | Verifies the local database schema matches the schema produced by the committed migrations.                                                                                    |
+| `pnpm check`            | Aggregate quality check: runs all of the scripts above except `build` and `format`.                                                                                            |
+| `pnpm build`            | Produces a production build of the web application.                                                                                                                            |
 
 `pnpm test:db` and `pnpm check:schema` need the local Supabase stack. `DATABASE_URL` defaults to the local database (`postgresql://postgres:postgres@127.0.0.1:54322/postgres`). If Deno is not installed, the Deno steps print a `SKIPPED` line. Install Deno so those checks run. Set `DB_TESTS_REQUIRED=1` to make a skipped database test fail, as CI should.
 
@@ -110,7 +111,7 @@ The marker format is `-- data-safety: <backup|preserve> <description>` and the d
 
 ### Cloud changes must leave repository files
 
-The repository is the source of truth for the hosted Supabase project. Any change made to the cloud project through the Supabase power or MCP tools (schema, RLS policies, functions, triggers, queues, Realtime publications, Edge Function code) must leave a matching file in `supabase/migrations/` or `supabase/functions/`. The three hooks in `.kiro/hooks/` enforce this and report drift. Do not add, remove, disable, or edit them without updating the hook guard check. Secrets are recorded in `.env.example` by name only.
+The repository is the source of truth for the hosted Supabase project. Any change made to the cloud project through the Supabase power or MCP tools (schema, RLS policies, functions, triggers, queues, Realtime publications, Edge Function code) must leave a matching file in `supabase/migrations/` or `supabase/functions/`. The three drift-guard hooks in `.kiro/hooks/` enforce this and report drift. Do not remove, disable, or rename them without updating the hook guard check. Other hooks may be added freely. Secrets are recorded in `.env.example` by name only.
 
 ## Environment variables
 
@@ -179,6 +180,48 @@ Spec 04 obligations:
 - Read the stored session status before executing a requested stage.
 - Add the Failure_Record columns by migration.
 
+### Provider Integration
+
+Spec 03 adds the provider layer inside the Research Core. It follows the same layer rules: ports are in `application/ports/`, Adapters are in `infra/providers/`, and nothing in `domain` or `application` imports `infra`.
+
+**Ports and Adapters.** Each Provider_Port has one Adapter:
+
+| Port                   | Adapter                        | Host                                |
+| ---------------------- | ------------------------------ | ----------------------------------- |
+| `LLMProvider`          | `gemini-adapter.ts`            | `generativelanguage.googleapis.com` |
+| `SearchProvider`       | `tavily-search-adapter.ts`     | `api.tavily.com`                    |
+| `ExtractionProvider`   | `tavily-extraction-adapter.ts` | `api.tavily.com`                    |
+| `EconomicDataProvider` | `world-bank-adapter.ts`        | `api.worldbank.org`                 |
+
+`provider-factory.ts` builds the Adapters from the validated configuration. Every Adapter validates what it returns with Zod, so callers never see a provider-specific field name.
+
+**Source_Catalog.** `infra/providers/source-catalog.ts` maps each source type to its domains. Hacker News and GitHub Issues are reached through Tavily search restricted to those domains, not through a separate adapter. The catalog is exported from `mod.ts` as read-only, frozen data. Do not mutate it or copy its lists into other modules.
+
+**Outbound allow-list.** All provider requests go through the guarded HTTP client in `infra/providers/http-client.ts`. It permits only three hosts: `generativelanguage.googleapis.com`, `api.tavily.com`, and `api.worldbank.org`. It uses HTTPS, does not follow redirects, and applies a timeout and a response size cap. Each credential is sent only to its own provider. Adding a host requires an architectural decision.
+
+Any future direct server-side fetch of external URLs requires resolved-IP validation, redirect validation, and DNS rebinding protection, as required by `.kiro/steering/security.md` section 8. The allow-list above does not cover that case.
+
+**Environment variables.** These are in the `Provider Integration` section of `.env.example` and are validated by a Zod schema in `packages/contracts`:
+
+- `LLM_TIMEOUT_MS` (default `60000`), `SEARCH_TIMEOUT_MS` (default `15000`), `EXTRACTION_TIMEOUT_MS` (default `30000`), `ECONOMIC_DATA_TIMEOUT_MS` (default `10000`)
+- `PROVIDER_MAX_RESPONSE_BYTES` (default `2000000`)
+- `LLM_MAX_INPUT_CHARS` (default `200000`), `LLM_MAX_OUTPUT_TOKENS` (default `8192`)
+- `EXTRACTION_MAX_CONTENT_CHARS` (default `50000`)
+
+`LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `SEARCH_PROVIDER`, and `SEARCH_API_KEY` already exist (see Environment variables).
+
+**Adapter tests.** Run them with the Research Core tests:
+
+```bash
+pnpm vitest run supabase/functions/research
+```
+
+They use a scripted fake HTTP client and fixtures in `testing/`, so they need no network or credentials. Each Adapter also runs through the shared contract suite in `testing/contracts/`.
+
+**Live checks.** `pnpm test:providers:live` calls the real providers and is not part of `pnpm test` or `pnpm check`. It needs `LLM_API_KEY` (Gemini) and `SEARCH_API_KEY` (Tavily) in the environment. The World Bank check needs no credential. Live calls can consume provider quota.
+
+**Scope boundary.** Spec 03 contains no cache, retry, queue, agent, Edge Function route, or migration. Caching, retries, and queues belong to Spec 04, and agents belong to Spec 05. Routes that expose results belong to Specs 04 to 06.
+
 ## Deployment
 
 The web application and the backend deploy independently:
@@ -196,6 +239,8 @@ Run `pnpm check` before opening a pull request. A change must pass:
 4. Unit and contract tests (`pnpm test`)
 5. Migration consistency (`pnpm test:db`, `pnpm check:schema`, `pnpm check:migrations`)
 6. Hook guard and secret scan (`pnpm check:hooks`, `pnpm check:secrets`)
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `pnpm check` on pushes to `main` and on pull requests, and is the gate for edits made outside Kiro. The Kiro hook `.kiro/hooks/quality-on-save.json` runs `pnpm check:changed` after the agent saves a TypeScript file; manual editor saves do not trigger it.
 
 Each check exits non-zero on failure and prints the failing file and rule. Add tests for new business rules, validation boundaries, and failure scenarios. The default test suite must pass without Gemini, Tavily, or any other provider credentials.
 

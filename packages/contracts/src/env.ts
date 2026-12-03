@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROVIDER_CREDENTIAL_ENV_FIELDS } from "./provider-env.ts";
 
 /**
  * Strict string-to-boolean parse. `z.coerce.boolean()` is not used because it
@@ -9,11 +10,7 @@ const booleanFromString = z
   .transform((value) => value === "true" || value === "1");
 
 export const BackendEnvSchema = z.object({
-  LLM_PROVIDER: z.literal("gemini"),
-  LLM_API_KEY: z.string().min(1),
-  LLM_MODEL: z.string().min(1),
-  SEARCH_PROVIDER: z.literal("tavily"),
-  SEARCH_API_KEY: z.string().min(1),
+  ...PROVIDER_CREDENTIAL_ENV_FIELDS,
   CACHE_ENABLED: booleanFromString,
   SEARCH_CACHE_TTL: z.coerce.number().int().positive(),
   EXTRACTION_CACHE_TTL: z.coerce.number().int().positive(),

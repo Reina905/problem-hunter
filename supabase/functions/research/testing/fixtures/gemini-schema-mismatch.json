@@ -1,0 +1,8 @@
+{
+  "candidates": "not-an-array",
+  "usageMetadata": {
+    "promptTokenCount": "many",
+    "candidatesTokenCount": 18
+  },
+  "modelVersion": 42
+}

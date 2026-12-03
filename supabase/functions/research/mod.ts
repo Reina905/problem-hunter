@@ -79,3 +79,54 @@ export { cryptoIdGenerator } from "./infra/crypto-id-generator.ts";
 export { makeStaticScopeLimitsProvider } from "./infra/static-scope-limits-provider.ts";
 export { subtleCredentialHasher } from "./infra/subtle-credential-hasher.ts";
 export { systemClock } from "./infra/system-clock.ts";
+
+// Provider integration: ports, errors, configuration, factory. Adapters are reachable only through the factory.
+export {
+  INDICATOR_CODES,
+  IndicatorCodeSchema,
+  IndicatorObservationSchema,
+  IndicatorRequestSchema,
+} from "./application/ports/economic-data-provider.ts";
+export type {
+  EconomicDataProvider,
+  IndicatorCode,
+  IndicatorObservation,
+  IndicatorRequest,
+} from "./application/ports/economic-data-provider.ts";
+export {
+  ExtractedContentSchema,
+  ExtractionRequestSchema,
+} from "./application/ports/extraction-provider.ts";
+export type {
+  ExtractedContent,
+  ExtractionProvider,
+  ExtractionRequest,
+} from "./application/ports/extraction-provider.ts";
+export { LLMRequestFieldsSchema } from "./application/ports/llm-provider.ts";
+export type { LLMProvider, LLMRequest, LLMResponse } from "./application/ports/llm-provider.ts";
+export {
+  SEARCHABLE_SOURCE_TYPES,
+  SearchRequestSchema,
+  SearchResultSchema,
+} from "./application/ports/search-provider.ts";
+export type {
+  SearchProvider,
+  SearchRequest,
+  SearchResult,
+} from "./application/ports/search-provider.ts";
+export {
+  PROVIDER_ERROR_CODES,
+  ProviderError,
+  providerErrorToFailureCode,
+} from "./application/provider-error.ts";
+export type { ProviderErrorCode } from "./application/provider-error.ts";
+export { toProviderConfiguration } from "./application/provider-settings.ts";
+export type { ProviderConfiguration } from "./application/provider-settings.ts";
+export { TAVILY_COUNTRY_BY_CODE } from "./infra/providers/country-codes.ts";
+export { ALLOWED_HOSTS, createGuardedHttpClient } from "./infra/providers/http-client.ts";
+export type { HttpClient } from "./infra/providers/http-client.ts";
+export { makeProviderFactory } from "./infra/providers/provider-factory.ts";
+export type { ProviderFactoryResult } from "./infra/providers/provider-factory.ts";
+export { SOURCE_CATALOG } from "./infra/providers/source-catalog.ts";
+export type { SearchableSourceType, SourceCatalogEntry } from "./infra/providers/source-catalog.ts";
+export { isAcceptableExtractionUrl } from "./infra/providers/url-guard.ts";

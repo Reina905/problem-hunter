@@ -174,11 +174,11 @@ Initial providers:
 - **Google Gemini:** Language model operations.
 - **Tavily:** Web search and content extraction.
 
-Application-defined interfaces: `LLMProvider`, `SearchProvider`, `ExtractionProvider`, and `CacheProvider`. Each has one initial implementation (Gemini, Tavily for search and extraction, and `SupabaseCacheProvider`).
+Application-defined interfaces: `LLMProvider`, `SearchProvider`, `ExtractionProvider`, `EconomicDataProvider`, and `CacheProvider`. Each has one initial implementation (Gemini, Tavily for search and extraction, World Bank Open Data for economic indicators, and `SupabaseCacheProvider`).
 
 Public-data sources:
 
-Hacker News (Algolia API), GitHub Issues (unauthenticated GitHub Search API), and World Bank Open Data are public, read-only endpoints that need no API key. They are accessed through lightweight HTTP adapters behind the same interfaces and cache layer, alongside Tavily. They are data sources, not additional search or AI providers, and need no extra credentials or infrastructure.
+World Bank Open Data is the one public, read-only, keyless adapter outside Tavily. It is accessed through a lightweight HTTP adapter behind `EconomicDataProvider` and the same cache layer. It is a data source, not an additional search or AI provider, and needs no extra credentials or infrastructure. Hacker News and GitHub Issues are reached through Tavily search restricted by source type (`tech_community`, `developer_issues`), not through a separate adapter.
 
 Source diversity:
 

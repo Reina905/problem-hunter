@@ -34,7 +34,7 @@ Do not introduce additional technologies without a concrete technical justificat
 | Supabase Storage | Documents and exported files. |
 | Zod | Runtime validation and shared contracts. |
 | Tavily | Web search and content extraction. |
-| Public data APIs | Hacker News (Algolia), GitHub Search (unauthenticated), and World Bank Open Data, read through lightweight HTTP adapters. |
+| Public data APIs | World Bank Open Data, read through a lightweight HTTP adapter. Hacker News and GitHub Issues are reached through Tavily search restricted by source type, not through a separate adapter. |
 | Google Gemini | AI-powered research and analysis. |
 | Vercel | Web application deployment. |
 
@@ -208,11 +208,13 @@ Provider credentials must remain server-side.
 
 ### Public Data APIs
 
-Hacker News (Algolia API), GitHub Issues search (unauthenticated GitHub Search API), and World Bank Open Data are public, read-only endpoints that need no API key.
+World Bank Open Data is a public, read-only endpoint that needs no API key.
 
-They are accessed through lightweight HTTP adapters alongside Tavily, behind the provider abstraction and cache layer. They do not count as additional search or AI providers and must not require extra credentials or infrastructure.
+It is accessed through a lightweight HTTP adapter alongside Tavily, behind the provider abstraction and cache layer. It does not count as an additional search or AI provider and must not require extra credentials or infrastructure.
 
-Respect each API's rate limits and terms. Unauthenticated GitHub Search has low rate limits, so requests must be cached and bounded.
+Respect the API's rate limits and terms, and cache and bound requests.
+
+Hacker News and GitHub Issues are reached through Tavily, restricted to their domains by source type. They follow Tavily's rate limits and credit cost, not a separate low-rate-limit API.
 
 ### Tavily
 
@@ -299,7 +301,7 @@ The initial architecture must not introduce:
 - Permanent self-managed workers.
 - Unnecessary microservices.
 - Multiple AI providers.
-- Multiple search providers (the public data APIs above are the only permitted additions, and only as lightweight keyless adapters).
+- Multiple search providers (the World Bank Open Data adapter is the only permitted keyless public-data addition).
 
 These restrictions may only change through an explicit architectural decision supported by a concrete requirement.
 

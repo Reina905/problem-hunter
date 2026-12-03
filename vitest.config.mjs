@@ -27,6 +27,8 @@ export default defineConfig({
       "**/.next/**",
       // Deno-native test; run by deno-portability.test.ts via `deno test`.
       "supabase/functions/research/mod.test.ts",
+      // Opt-in Live_Provider_Check; run only via `pnpm test:providers:live`.
+      "supabase/functions/research/testing/live/**",
     ],
     setupFiles: ["./vitest.setup.mjs"],
     passWithNoTests: true,
