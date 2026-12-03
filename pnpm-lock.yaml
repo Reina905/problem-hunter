@@ -35,6 +35,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7))
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
 
   apps/web:
     dependencies:
