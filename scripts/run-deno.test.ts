@@ -14,6 +14,24 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const scriptPath = resolve(import.meta.dirname, "run-deno.mjs");
 
+const pipelineFunctions = [
+  "research-create",
+  "research-status",
+  "research-worker",
+  "cache-stats",
+  "cache-invalidate",
+];
+const resultsFunctions = [
+  "research-results",
+  "pain-points",
+  "pain-point-detail",
+  "market-analysis",
+  "opportunities",
+  "opportunity-detail",
+  "evidence",
+  "opportunity-audit",
+];
+
 let workDir: string;
 
 beforeEach(() => {
@@ -29,6 +47,10 @@ beforeEach(() => {
   writeFileSync(join(functions, "health", "index.ts"), "");
   mkdirSync(join(functions, "research"), { recursive: true });
   writeFileSync(join(functions, "research", "mod.ts"), "");
+  for (const name of [...pipelineFunctions, ...resultsFunctions]) {
+    mkdirSync(join(functions, name), { recursive: true });
+    writeFileSync(join(functions, name, "index.ts"), "");
+  }
 });
 
 afterEach(() => {
@@ -51,7 +73,22 @@ describe("run-deno.mjs function discovery", () => {
     (mode) => {
       const output = run(mode);
       expect(output).toContain(join("supabase", "functions", "health"));
-      expect(output).not.toContain(join("supabase", "functions", "research"));
+      expect(output).not.toContain(`${join("supabase", "functions", "research")} `);
+      expect(output).not.toContain(join("supabase", "functions", "research", "index.ts"));
     },
   );
+
+  it.each(["check", "test"] as const)("%s dispatches the five pipeline functions", (mode) => {
+    const output = run(mode);
+    for (const name of pipelineFunctions) {
+      expect(output).toContain(join("supabase", "functions", name));
+    }
+  });
+  it.each(["check", "test"] as const)("%s dispatches the eight results functions", (mode) => {
+    const output = run(mode);
+    for (const name of resultsFunctions) {
+      expect(output).toContain(join("supabase", "functions", name));
+    }
+    expect(output).not.toContain(join("supabase", "functions", "research", "index.ts"));
+  });
 });

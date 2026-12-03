@@ -13,6 +13,17 @@ import { runIdGeneratorContractSuite } from "./id-generator.contract.ts";
 import { runResearchSessionRepositoryContractSuite } from "./research-session-repository.contract.ts";
 import { runStageSchedulerContractSuite } from "./stage-scheduler.contract.ts";
 
+import { InMemoryJobRepository } from "../in-memory-job-repository.ts";
+import { createInMemoryCacheProviderHarness } from "../in-memory-cache-provider.ts";
+import { createInMemoryProgressReporterHarness } from "../in-memory-progress-reporter.ts";
+import { createInMemoryResearchPoolHarness } from "../in-memory-research-pool.ts";
+import { createInMemoryStageQueueGatewayHarness } from "../in-memory-stage-queue-gateway.ts";
+import { runCacheProviderContractSuite } from "./cache-provider.contract.ts";
+import { runJobRepositoryContractSuite } from "./job-repository.contract.ts";
+import { runProgressReporterContractSuite } from "./progress-reporter.contract.ts";
+import { runResearchPoolContractSuite } from "./research-pool.contract.ts";
+import { runStageQueueGatewayContractSuite } from "./stage-queue-gateway.contract.ts";
+
 // Each in-memory double must satisfy the same contract as its production port.
 runResearchSessionRepositoryContractSuite(() => new InMemoryResearchSessionRepository());
 runAnonymousSessionRepositoryContractSuite(() => new InMemoryAnonymousSessionRepository());
@@ -22,3 +33,10 @@ runIdGeneratorContractSuite(() => new SequentialIdGenerator());
 // The fixed generator is deterministic but still yields distinct, 43-character values.
 runCredentialGeneratorContractSuite(() => new FixedCredentialGenerator());
 runCredentialHasherContractSuite(() => new StubCredentialHasher());
+runJobRepositoryContractSuite(() => new InMemoryJobRepository(), {
+  seedJob: (repository, job) => (repository as InMemoryJobRepository).seedJob(job),
+});
+runCacheProviderContractSuite(() => createInMemoryCacheProviderHarness());
+runResearchPoolContractSuite(() => createInMemoryResearchPoolHarness());
+runProgressReporterContractSuite(() => createInMemoryProgressReporterHarness());
+runStageQueueGatewayContractSuite(() => createInMemoryStageQueueGatewayHarness());

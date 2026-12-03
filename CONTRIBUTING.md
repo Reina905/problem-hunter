@@ -222,6 +222,134 @@ They use a scripted fake HTTP client and fixtures in `testing/`, so they need no
 
 **Scope boundary.** Spec 03 contains no cache, retry, queue, agent, Edge Function route, or migration. Caching, retries, and queues belong to Spec 04, and agents belong to Spec 05. Routes that expose results belong to Specs 04 to 06.
 
+### Research Pipeline
+
+Spec 04 runs research as controlled, recoverable stage jobs. A research run never executes inside one HTTP request.
+
+**Architecture.** `research-create` creates the session and a job, then publishes the first stage to a Supabase Queue (pgmq). `pg_cron` calls `research-worker` every 5 seconds through `pg_net`. The worker reads messages, claims each job atomically, runs the registered Stage_Handler within `PIPELINE_WORKER_BUDGET_MS`, persists the result, and publishes the next stage. Retries are bounded (`STAGE_MAX_ATTEMPTS`) and a recovery sweep repairs stalled jobs. The same layer rules as the Research Core apply: Supabase code lives in `infra/` (`supabase-*.ts`, `pipeline-composition.ts`) and implements ports from `application/`. Ports have In_Memory_Doubles in `testing/`. Provider calls go through the cache layer, and a Research_Pool scoped to each session holds collected sources so stages reuse them. Progress is stored in `research_progress`. Anonymous visitors poll `research-status`; registered owners also receive private Realtime broadcasts.
+
+**Environment variables.** The `Research Pipeline` section of `.env.example` lists them, all validated by a Zod schema in `packages/contracts`: `STAGE_LEASE_SECONDS`, `PIPELINE_WORKER_BUDGET_MS`, `STAGE_MAX_ATTEMPTS`, `STAGE_RETRY_BASE_DELAY_SECONDS`, `STAGE_RETRY_MAX_DELAY_SECONDS`, `WORKER_BATCH_SIZE`, `SESSION_STALL_TIMEOUT_SECONDS`, `RECOVERY_SWEEP_BATCH_SIZE`, the `CACHE_TTL_*` family, `CACHE_LOCK_TTL_SECONDS`, `CACHE_LOCK_WAIT_TIMEOUT_MS`, `CACHE_LOCK_POLL_INTERVAL_MS`, `PROGRESS_MIN_INTERVAL_MS`, and the secrets `PIPELINE_WORKER_SECRET` and `CACHE_ADMIN_SECRET`. Generate each secret separately (`openssl rand -hex 32`) and set it as a Supabase function secret. Never commit values.
+
+**Migrations.** Files `20261204000000` to `20261204001000` (`research_pipeline_*`) add the core tables, queue functions, cache functions, budget and pool functions, progress Realtime policy, worker schedule, session functions, job scans, cache stats, read helpers, and a Realtime policy fix. They are applied to the hosted project with `supabase db push` (or the Supabase power, which must leave the same file in `supabase/migrations/`). Run `pnpm check:schema` to detect drift.
+
+**One-time Vault setup (per environment).** The worker schedule migration references two Vault secrets by name only (design ID4). Create them once in the SQL editor, replacing the placeholders. Do not put real values in any file:
+
+```sql
+select vault.create_secret('<project URL, https://<ref>.supabase.co>', 'project_url');
+select vault.create_secret('<same value as the PIPELINE_WORKER_SECRET function secret>', 'pipeline_worker_secret');
+```
+
+If the secrets did not exist when the migration ran, it skipped the schedule with a notice. After creating them, re-run the `DO` block in `20261204000500_research_pipeline_worker_schedule.sql`. To rotate, update both the Vault secret and the function secret.
+
+**Edge Functions and authorization.** All five set `verify_jwt = false` in `supabase/config.toml`; each handler authorizes the request itself before reading the body or touching a table.
+
+| Function           | Caller           | Authorization                                                                                                   |
+| ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------- |
+| `research-create`  | Visitor or user  | Supabase Auth user token, or `x-anonymous-credential` checked against its stored hash. Never a body identifier. |
+| `research-status`  | Visitor or user  | Same as above. A foreign or missing session returns 404.                                                        |
+| `research-worker`  | `pg_cron`        | `x-worker-secret` equal to `PIPELINE_WORKER_SECRET`, constant-time comparison.                                  |
+| `cache-stats`      | Server-side only | `x-admin-secret` equal to `CACHE_ADMIN_SECRET`.                                                                 |
+| `cache-invalidate` | Server-side only | `x-admin-secret` equal to `CACHE_ADMIN_SECRET`.                                                                 |
+
+**Running and testing.**
+
+```bash
+pnpm test      # Vitest and Deno tests, including the pipeline; no network or provider credentials
+pnpm test:db   # database tests against the local Supabase stack (supabase start)
+```
+
+Set `DB_TESTS_REQUIRED=1` so a skipped database test fails. `pnpm test:db` covers concurrency (`reserve_budget`, locks, claims), privileges, and Realtime policy. Every port implementation runs the shared suites in `testing/contracts/`.
+
+**Testing conventions.** Use conventional example tests. `fast-check` is used only for Job_Lifecycle (state-transition invariants). Do not use it elsewhere without a concrete need. Tests inject the clock, id generator, and `sleep`, so they use no real timers.
+
+**Residual risks.** `pg_net` queues requests in `net.http_request_queue`, which login-capable roles can read until the request is sent. The `x-worker-secret` header read from Vault is exposed there for that short window. This risk is accepted and cannot be removed by this design. Keep database access restricted and rotate the secret if exposure is suspected.
+
+**Scope boundary.** Spec 04 ships the pipeline with no real Stage_Handlers. Spec 05 registers them (the four agents and the evidence layer). A deployment without registered handlers fails sessions closed instead of reporting them complete. Result routes belong to Specs 05 and 06.
+
+### Evidence and Opportunities
+
+Spec 05 registers the eight Stage_Handlers that Spec 04 left empty. They turn collected sources into evidence-backed pain points, competitors, market gaps, and opportunities. Handlers use the same layer rules as the rest of the Research Core. They reach providers only through application ports and persist only through ports.
+
+**Agent layout.** `supabase/functions/research/application/agents/` holds `agent-handlers.ts` (`makeAgentHandlers(deps)` returns the eight handlers; the composition root passes them to `makeHandlerRegistry`, which rejects a missing or duplicated stage) and `agent-settings.ts`. Each agent has its own directory with `prompts.ts`, `schemas.ts`, and one file per stage. `shared/` holds what every handler repeats: deadline guard, allotment tracking, checkpoints, search plans, Source_Handle mapping, and discard counting. Pure rules (claim status, confidence, scores, frequency, source independence, excerpt verification, personas, allotments) are in `domain/evidence/`.
+
+**Stage-to-agent mapping.**
+
+| Stage                                                    | Agent                 |
+| -------------------------------------------------------- | --------------------- |
+| `audience_research`, `pain_discovery`, `pain_validation` | Pain Hunter           |
+| `market_research`, `market_gap_analysis`                 | Market Hunter         |
+| `opportunity_generation`, `opportunity_evaluation`       | Opportunity Architect |
+| `evidence_audit`                                         | Evidence Auditor      |
+
+**Stage_Allotment.** `domain/evidence/stage-allotment.ts` divides the Scope_Limits among the stages by fixed integer weights (floor, then the largest remainders, ties by table order). The sum never exceeds a limit. At the reference limits (24 queries, 20 extractions, 16 analyses, 40 sources):
+
+| Stage                    | Queries | Extractions | Analyses | Sources |
+| ------------------------ | ------- | ----------- | -------- | ------- |
+| `audience_research`      | 4       | 0           | 1        | 6       |
+| `pain_discovery`         | 6       | 6           | 3        | 10      |
+| `pain_validation`        | 2       | 2           | 2        | 4       |
+| `market_research`        | 6       | 6           | 3        | 12      |
+| `market_gap_analysis`    | 2       | 0           | 1        | 2       |
+| `opportunity_generation` | 0       | 0           | 2        | 0       |
+| `opportunity_evaluation` | 0       | 0           | 1        | 0       |
+| `evidence_audit`         | 2       | 4           | 2        | 2       |
+| Reserve                  | 2       | 2           | 1        | 4       |
+
+Handlers draw on the Reserve only for the economic data call (one query unit) and one bounded follow-up per stage in `pain_discovery`, `market_research`, and `evidence_audit`. A handler never takes the last Reserve unit.
+
+**Evidence_Registry.** Sources, Evidence_Records, and Claims are session-scoped and independent of the cache. Cache expiry or invalidation never deletes them. Link tables connect them: `claim_evidence` (stance `supports` or `contradicts`), `pain_point_claims`, `competitor_pain_points`, `competitor_claims`, `market_gap_claims`, `opportunity_market_gaps`, and `opportunity_competitors`. Each link carries `research_session_id` and uses composite foreign keys, so a link between rows of two sessions is rejected. Deleting a session cascades every dependent row. Other tables are `audience_profiles`, `research_limitations`, and `stage_checkpoints`.
+
+Database invariants:
+
+- A Claim may have `audit_status = 'verified'` only while it has a `supports` link to an Evidence_Record whose excerpt came from extracted content and whose Source is `accessible`. A deferred constraint trigger checks this at commit, so one transaction may attach evidence, mark the source accessible, and set the status in any order.
+- `claims.audit_status`, `sources.accessibility_status`, and `opportunity_audits` change only inside the SQL functions that set the transaction-local flag `ph.status_write`. This guard prevents accidental writes. It is not an authorization boundary. The boundary is that no client role can execute those functions.
+- New tables have RLS enabled with no policy for `anon` or `authenticated`. Only `service_role` reads and writes them, through `SECURITY INVOKER` functions. The read functions are `STABLE`.
+
+**Migrations.** `20261205000000_evidence_opportunities_schema.sql`, `20261205000100_evidence_opportunities_invariants.sql`, `20261205000200_evidence_opportunities_functions.sql`, and `20261205000300_evidence_opportunities_store_functions.sql`. Apply them as described under Database migrations and run `pnpm check:schema` to detect drift.
+
+**Environment variables.** The `Evidence and Opportunities` section of `.env.example` lists six required positive integers, validated by a Zod schema in `packages/contracts`: `PAIN_POINTS_MAX`, `COMPETITORS_PER_PAIN_POINT_MAX`, `OPPORTUNITIES_PER_PAIN_POINT_MAX`, `EVIDENCE_EXCERPT_MAX_CHARS` (at most 2000), `AGENT_TIME_MARGIN_MS`, and `RESULTS_PAGE_SIZE_MAX`. They have no defaults.
+
+**Routes and authorization.** Eight read-only `GET` functions, all with `verify_jwt = false` in `supabase/config.toml` because anonymous visitors hold no JWT. Each handler authorizes the request itself.
+
+| Function             | Parameters                                                                       | Returns                                                |
+| -------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `research-results`   | `sessionId`                                                                      | Overview, audience, pain points with opportunity cards |
+| `pain-points`        | `sessionId`                                                                      | Pain point summaries                                   |
+| `pain-point-detail`  | `sessionId`, `painPointId`                                                       | Pain point with claims, evidence, competitors, gaps    |
+| `market-analysis`    | `sessionId`, optional `painPointId`                                              | Competitors, gaps, market context                      |
+| `opportunities`      | `sessionId`, optional `painPointId`                                              | Opportunity cards                                      |
+| `opportunity-detail` | `sessionId`, `opportunityId`                                                     | All fields, persona, eight scores, claims, evidence    |
+| `evidence`           | `sessionId`, one of `claimId`, `painPointId`, `opportunityId`, `limit`, `cursor` | Page of Evidence_Records                               |
+| `opportunity-audit`  | `sessionId`, `opportunityId`                                                     | Audit status, confidence, findings, per-claim status   |
+
+Order of handling: reject non-`GET` methods; parse the query with a strict Zod schema; build the Principal from a Supabase Auth token or `x-anonymous-credential` (failure gives 401); look up the session through the owner-scoped lookup; read with every query filtered by session id; validate the response; send `Cache-Control: no-store`. A missing, foreign, or unknown resource returns the same 404. The routes write nothing and never take an owner or session identifier from the body.
+
+**Session_Status (Decision D13).** The routes return the data persisted so far for any Session_Status, including active and `failed` sessions. The response carries `sessionStatus` and a `resultsComplete` flag that is true only for `completed`. The interface decides what to show.
+
+**Score heuristics.** The eight Opportunity_Scores are integers from 0 to 100 or null, computed in `domain/evidence/scores.ts`. They are fixed heuristics, not measurements, and every response labels them AI estimates. `competition` is the only dimension where a higher value is less favorable. `frequency` comes from the Observed_Frequency and independent source count. `competition` comes from competitor coverage. `existing_spending` and `willingness_to_pay` stay null unless a linked Claim has commercial supporting evidence. Complaints alone never imply willingness to pay.
+
+**Running the tests.**
+
+```bash
+pnpm exec vitest run supabase/functions/research/application/agents   # agent handlers, reliability, prompt injection, secret leaks
+pnpm exec vitest run supabase/functions/research/domain/evidence      # domain rules
+pnpm test                                                             # everything, with mocked LLM and search responses
+pnpm test:db                                                          # needs the local Supabase stack (supabase start)
+```
+
+Agent tests use deterministic fixtures and mocked LLM responses, never real Gemini or Tavily calls. `pnpm test:db` runs `supabase/tests/db/evidence-opportunities-*.test.ts`: constraints, cross-session rejection, the `verified` invariant, the status-write guard, privileges and RLS, cache survival, and store contracts. Set `DB_TESTS_REQUIRED=1` so a skipped database test fails.
+
+**Property-based testing (Decision D14).** This spec has exactly one property test, `supabase/functions/research/testing/evidence-integrity.property.test.ts` (evidence relationship integrity). Together with `domain/job-lifecycle.property.test.ts` from Spec 04 it is one of the two property-test areas allowed by `.kiro/steering/testing.md` section 12. Every other property is a conventional Vitest test over an explicit fixture list. `fast-check` is declared only in the root `package.json`. `scripts/check-secrets.test.ts` fails if any other manifest declares a property-based testing package, and this spec adds no dependency.
+
+**Adding a Prompt_Version.** Each agent exports its versions from `prompts.ts` (for example `PAIN_HUNTER_PROMPT_VERSIONS`, `pain-hunter.discovery@1`). System instructions are constants built from no retrieved content, user input, or configuration. To change a prompt or a generation parameter:
+
+1. Edit the instruction text.
+2. Increment the version suffix (`@1` to `@2`) in the same change, so the AI Analysis Cache key separates old and new analyses.
+3. If the output shape changed, change the output schema in `schemas.ts` and its schema version together.
+4. Update the agent tests and fixtures, then run the agent tests.
+
+**Scope boundary.** Spec 05 delivers the agents, the evidence layer, the persistence functions, and the eight read routes. It contains no web interface, no save or registration action, no `generate-specification` or `export-kiro-spec` route, no new provider, and no new dependency. Those belong to Spec 06 (application). Rate limiting, quotas, and the final RLS and security review belong to Spec 07.
+
 ## Deployment
 
 The web application and the backend deploy independently:

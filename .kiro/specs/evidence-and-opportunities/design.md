@@ -170,9 +170,9 @@ packages/contracts/src/
 └── index.ts                # + exports
 
 supabase/migrations/
-├── 20250120000000_evidence_opportunities_schema.sql
-├── 20250120000100_evidence_opportunities_invariants.sql
-└── 20250120000200_evidence_opportunities_functions.sql
+├── 20261205000000_evidence_opportunities_schema.sql
+├── 20261205000100_evidence_opportunities_invariants.sql
+└── 20261205000200_evidence_opportunities_functions.sql
 
 supabase/tests/db/
 ├── evidence-opportunities-constraints.test.ts
@@ -683,9 +683,9 @@ erDiagram
 
 Every box carries `research_session_id`, and every arrow to a parent is a composite foreign key on `(parent_id, research_session_id)`. Cache tables do not appear: no foreign key joins them to any table above (Requirement 6.15).
 
-### Migration 1: `20250120000000_evidence_opportunities_schema.sql`
+### Migration 1: `20261205000000_evidence_opportunities_schema.sql`
 
-Sorts after the Spec 04 migrations (`20250115*`). It does not edit the Initial_Schema or a Spec 04 file. Each statement is safe on a database that already holds rows: add the column nullable, backfill, then set NOT NULL (Requirement 6.11). No statement drops data, so no `data-safety` marker is needed. The one constraint replacement (single-column to composite foreign keys) drops a constraint, which the Migration_Safety_Check does not classify as data loss. If the check flags it, the statement carries the marker with a comment that the replacement constraint is added in the same file.
+Sorts after the Spec 04 migrations (`20261204*`). It does not edit the Initial_Schema or a Spec 04 file. Each statement is safe on a database that already holds rows: add the column nullable, backfill, then set NOT NULL (Requirement 6.11). No statement drops data, so no `data-safety` marker is needed. The one constraint replacement (single-column to composite foreign keys) drops a constraint, which the Migration_Safety_Check does not classify as data loss. If the check flags it, the statement carries the marker with a comment that the replacement constraint is added in the same file.
 
 **Parent keys (Requirement 7.1).** Each referenced table gets `UNIQUE (id, research_session_id)`: `sources`, `evidence_records`, `claims`, `pain_points`, `competitors`, `market_gaps`, `market_analyses`, `business_opportunities`.
 
@@ -750,7 +750,7 @@ For `pain_point_evidence` and `opportunity_claims`, the migration adds `research
 
 Each new table enables Row Level Security with no policy, revokes all privileges from `anon` and `authenticated`, and gets the `set_updated_at` trigger where it has `updated_at` (Requirements 6.12, 6.13). Every new foreign key and every `research_session_id` column gets an index (the cascade needs them).
 
-### Migration 2: `20250120000100_evidence_opportunities_invariants.sql`
+### Migration 2: `20261205000100_evidence_opportunities_invariants.sql`
 
 **Claim support invariant (Requirement 8.1, 8.2).**
 
@@ -788,7 +788,7 @@ Deferral to commit allows one transaction to attach evidence, mark the source ac
 
 **Score range.** The Initial_Schema CHECK already holds (Requirement 8.6). No change.
 
-### Migration 3: `20250120000200_evidence_opportunities_functions.sql`
+### Migration 3: `20261205000200_evidence_opportunities_functions.sql`
 
 Every function is `LANGUAGE plpgsql SET search_path = ''`, schema-qualifies all objects, takes `p_session_id uuid`, and ends with `REVOKE ALL ... FROM PUBLIC, anon, authenticated; GRANT EXECUTE ... TO service_role`. Write functions are `VOLATILE`. Read functions are `STABLE`.
 

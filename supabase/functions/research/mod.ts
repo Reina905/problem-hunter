@@ -130,3 +130,173 @@ export type { ProviderFactoryResult } from "./infra/providers/provider-factory.t
 export { SOURCE_CATALOG } from "./infra/providers/source-catalog.ts";
 export type { SearchableSourceType, SourceCatalogEntry } from "./infra/providers/source-catalog.ts";
 export { isAcceptableExtractionUrl } from "./infra/providers/url-guard.ts";
+// Research Pipeline: domain
+export {
+  applyJobEvent,
+  canTransition,
+  isTerminalJobState,
+  JOB_STATES,
+} from "./domain/job-lifecycle.ts";
+export type { JobEvent, JobSnapshot, JobState } from "./domain/job-lifecycle.ts";
+export { canonicalizeUrl } from "./domain/url-canonicalizer.ts";
+export type { CanonicalizeResult } from "./domain/url-canonicalizer.ts";
+// Research Pipeline: ports (types only)
+export type {
+  AgentRunRepository,
+  FinishAgentRunInput,
+  StartAgentRunInput,
+} from "./application/ports/agent-run-repository.ts";
+export type {
+  CacheDailyMetric,
+  CacheEntry,
+  CacheInvalidation,
+  CacheInvalidationCounts,
+  CacheKind,
+  CacheKindStats,
+  CacheMetricEvent,
+  CacheProvenance,
+  CacheProvider,
+} from "./application/ports/cache-provider.ts";
+export type { JobRepository, JobSummary } from "./application/ports/job-repository.ts";
+export type {
+  ProgressPublisher,
+  ProgressReporter,
+  ProgressState,
+  ProgressStateReader,
+} from "./application/ports/progress-reporter.ts";
+export type { PoolSource, ResearchPool } from "./application/ports/research-pool.ts";
+export type {
+  StageQueueGateway,
+  StageQueueMessage,
+} from "./application/ports/stage-queue-gateway.ts";
+export type {
+  AnalysisDescriptor,
+  StageAbortSignal,
+  StageAnalyze,
+  StageContext,
+  StageHandler,
+  StageOutcome,
+  StageServices,
+} from "./application/ports/stage-handler.ts";
+export type { StageAgentType } from "./application/ports/stage-scheduler.ts";
+// Research Pipeline: application factories
+export { BudgetExceededError, makeBudgetEnforcer } from "./application/budget-enforcer.ts";
+export type { BudgetEnforcer } from "./application/budget-enforcer.ts";
+export { CACHE_CATEGORIES } from "./application/cache/cache-category.ts";
+export type { CacheCategory } from "./application/cache/cache-category.ts";
+export {
+  buildAnalysisCacheKey,
+  buildExtractionCacheKey,
+  buildSearchCacheKey,
+} from "./application/cache/cache-key.ts";
+export { CacheWaitTimeoutError, makeCacheManager } from "./application/cache/cache-manager.ts";
+export type { CacheManager } from "./application/cache/cache-manager.ts";
+export { makeConcurrencyLimiter } from "./application/concurrency-limiter.ts";
+export { makeAnalysisFacade } from "./application/facades/analysis-facade.ts";
+export { makeEconomicDataFacade } from "./application/facades/economic-data-facade.ts";
+export { makeExtractionFacade } from "./application/facades/extraction-facade.ts";
+export { makeSearchFacade } from "./application/facades/search-facade.ts";
+export { makeHandlerRegistry } from "./application/handler-registry.ts";
+export type { HandlerRegistry } from "./application/handler-registry.ts";
+export { toPipelineSettings } from "./application/pipeline-settings.ts";
+export type { PipelineSettings } from "./application/pipeline-settings.ts";
+export { makeRunRecoverySweep } from "./application/use-cases/run-recovery-sweep.ts";
+export type { RecoverySweepCounts } from "./application/use-cases/run-recovery-sweep.ts";
+export { makeRunStageJob } from "./application/use-cases/run-stage-job.ts";
+export type { RunStageJobInput, RunStageJobResult } from "./application/use-cases/run-stage-job.ts";
+// Research Pipeline: composition root and internal-secret check
+export { isInternalSecretValid } from "./infra/internal-secret.ts";
+export { makePipelineComposition, PROVIDER_CONFIG_VERSION } from "./infra/pipeline-composition.ts";
+export type {
+  PipelineComposition,
+  PipelineCompositionOptions,
+  PipelineLogEntry,
+  PipelineUseCases,
+} from "./infra/pipeline-composition.ts";
+// Results read routes: composition root
+export { makeResultsComposition } from "./infra/results-composition.ts";
+export type { ResultsComposition, ResultsCompositionOptions } from "./infra/results-composition.ts";
+// Evidence and Opportunities: ports, schemas, handler factories, and types. Nothing from testing/.
+export type { AgentRunDetails, AgentRunRecorder } from "./application/ports/agent-run-recorder.ts";
+export type { CheckpointStore, StageCheckpoint } from "./application/ports/checkpoint-store.ts";
+export {
+  AuditBatchSchema,
+  ClaimInputSchema,
+  EvidenceInputSchema,
+} from "./application/ports/evidence-store.ts";
+export type {
+  AuditBatch,
+  AuditSourceRow,
+  ClaimAuditRow,
+  ClaimInput,
+  EvidenceInput,
+  EvidenceStore,
+} from "./application/ports/evidence-store.ts";
+export {
+  AudienceUnitSchema,
+  CompetitorUnitSchema,
+  MarketContextUnitSchema,
+  MarketGapUnitSchema,
+  OpportunityAuditUnitSchema,
+  OpportunityUnitSchema,
+  PainPointUnitSchema,
+  ScoresUnitSchema,
+  ValidationUnitSchema,
+} from "./application/ports/findings-store.ts";
+export type {
+  AudienceUnit,
+  CompetitorUnit,
+  FindingsSnapshot,
+  FindingsStore,
+  LimitationRecord,
+  MarketContextUnit,
+  MarketGapUnit,
+  OpportunityAuditUnit,
+  OpportunityUnit,
+  PainPointUnit,
+  ScoresUnit,
+  ValidationUnit,
+} from "./application/ports/findings-store.ts";
+export type { ResultsReader } from "./application/ports/results-reader.ts";
+export { AgentSettingsError, toAgentSettings } from "./application/agents/agent-settings.ts";
+export type { AgentSettings } from "./application/agents/agent-settings.ts";
+export {
+  CheckpointCorruptError,
+  InvariantViolationError,
+  PersistenceError,
+  StageCheckpointSchema,
+} from "./application/agents/shared/checkpoint-schemas.ts";
+export { computeAllotments } from "./domain/evidence/stage-allotment.ts";
+export type { Allotment } from "./domain/evidence/stage-allotment.ts";
+export { makeAgentHandlers } from "./application/agents/agent-handlers.ts";
+export type { AgentHandlerDeps } from "./application/agents/agent-handlers.ts";
+export { makeAudienceResearchHandler } from "./application/agents/pain-hunter/audience-research.ts";
+export type { AudienceResearchPorts } from "./application/agents/pain-hunter/audience-research.ts";
+export { makePainDiscoveryHandler } from "./application/agents/pain-hunter/pain-discovery.ts";
+export type { PainDiscoveryDeps } from "./application/agents/pain-hunter/pain-discovery.ts";
+export { makePainValidationHandler } from "./application/agents/pain-hunter/pain-validation.ts";
+export type { PainValidationDeps } from "./application/agents/pain-hunter/pain-validation.ts";
+export { makeMarketResearchHandler } from "./application/agents/market-hunter/market-research.ts";
+export type { MarketResearchPorts } from "./application/agents/market-hunter/market-research.ts";
+export { makeMarketGapAnalysisHandler } from "./application/agents/market-hunter/market-gap-analysis.ts";
+export type { MarketGapAnalysisPorts } from "./application/agents/market-hunter/market-gap-analysis.ts";
+export { makeOpportunityGenerationHandler } from "./application/agents/opportunity-architect/opportunity-generation.ts";
+export type { OpportunityGenerationPorts } from "./application/agents/opportunity-architect/opportunity-generation.ts";
+export { makeOpportunityEvaluationHandler } from "./application/agents/opportunity-architect/opportunity-evaluation.ts";
+export type { OpportunityEvaluationPorts } from "./application/agents/opportunity-architect/opportunity-evaluation.ts";
+export { makeEvidenceAuditHandler } from "./application/agents/evidence-auditor/evidence-audit.ts";
+export type { EvidenceAuditPorts } from "./application/agents/evidence-auditor/audit-phase.ts";
+export {
+  AudienceOutputSchema,
+  DiscoveryOutputSchema,
+  ValidationOutputSchema,
+} from "./application/agents/pain-hunter/schemas.ts";
+export {
+  CompetitorsOutputSchema,
+  MarketGapsOutputSchema,
+} from "./application/agents/market-hunter/schemas.ts";
+export {
+  OpportunityEvaluationOutputSchema,
+  OpportunityGenerationOutputSchema,
+} from "./application/agents/opportunity-architect/schemas.ts";
+export { ClaimJudgmentsOutputSchema } from "./application/agents/evidence-auditor/schemas.ts";

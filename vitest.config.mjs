@@ -20,6 +20,9 @@ export default defineConfig({
       "apps/web/**/*.test.{ts,tsx}",
       "scripts/**/*.test.{ts,mjs}",
       "supabase/functions/research/**/*.test.ts",
+      "supabase/functions/{research-create,research-status,research-worker,cache-stats,cache-invalidate}/**/*.test.ts",
+      "supabase/functions/_shared/**/*.test.ts",
+      "supabase/functions/{research-results,pain-points,pain-point-detail,market-analysis,opportunities,opportunity-detail,evidence,opportunity-audit}/**/*.test.ts",
     ],
     exclude: [
       "**/node_modules/**",

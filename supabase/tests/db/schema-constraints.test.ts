@@ -29,6 +29,18 @@ const ALL_TABLES = [
   "extraction_cache",
   "ai_analysis_cache",
   "cache_locks",
+  "research_progress",
+  "cache_metrics",
+  "claim_evidence",
+  "pain_point_claims",
+  "competitor_pain_points",
+  "competitor_claims",
+  "market_gap_claims",
+  "opportunity_market_gaps",
+  "opportunity_competitors",
+  "audience_profiles",
+  "research_limitations",
+  "stage_checkpoints",
 ] as const;
 
 const CACHE_TABLES = [
@@ -36,6 +48,7 @@ const CACHE_TABLES = [
   "extraction_cache",
   "ai_analysis_cache",
   "cache_locks",
+  "cache_metrics",
 ] as const;
 
 const FUTURE = "now() + interval '1 day'";
@@ -43,10 +56,15 @@ const FUTURE = "now() + interval '1 day'";
 let db: TestDatabase;
 let seeded: SeededResearch;
 
-/** Runs `sql` inside a savepoint and returns the SQLSTATE of the failure, or undefined on success. */
+/**
+ * Runs `sql` inside a rolled-back transaction and returns the SQLSTATE of the failure,
+ * or undefined on success. The Spec 05 status-write guard (DD8) is lifted for the
+ * transaction, so the constraint under test is the one that answers.
+ */
 async function sqlState(sql: string, params: readonly unknown[] = []): Promise<string | undefined> {
   await db.client.query("BEGIN");
   try {
+    await db.client.query("SELECT set_config('ph.status_write', 'on', true)");
     await db.client.query(sql, [...params]);
     return undefined;
   } catch (error) {
@@ -66,7 +84,7 @@ afterAll(async () => {
 });
 
 describe("schema structure", () => {
-  it("has exactly the twenty expected tables in public", async () => {
+  it("has exactly the thirty-two expected tables in public", async () => {
     const { rows } = await db.client.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
@@ -111,7 +129,7 @@ describe("orphan inserts are rejected", () => {
     ],
     [
       "research_jobs.research_session_id",
-      `INSERT INTO public.research_jobs (research_session_id, stage) VALUES ($1, 'audience_research')`,
+      `INSERT INTO public.research_jobs (research_session_id, stage, max_attempts) VALUES ($1, 'audience_research', 3)`,
     ],
     [
       "agent_runs.research_session_id",
@@ -124,20 +142,22 @@ describe("orphan inserts are rejected", () => {
     ],
     [
       "evidence_records.source_id",
-      `INSERT INTO public.evidence_records (source_id, excerpt, content_hash) VALUES ($1, 'x', 'h')`,
+      `INSERT INTO public.evidence_records (source_id, research_session_id, excerpt, content_hash, excerpt_origin, excerpt_hash)
+       VALUES ($1, gen_random_uuid(), 'x', 'h', 'search_snippet', 'h')`,
     ],
     [
       "claims.research_session_id",
-      `INSERT INTO public.claims (research_session_id, statement) VALUES ($1, 'x')`,
+      `INSERT INTO public.claims (research_session_id, statement, dedupe_key) VALUES ($1, 'x', 'k')`,
     ],
     [
       "pain_points.research_session_id",
-      `INSERT INTO public.pain_points (research_session_id, title, description) VALUES ($1, 't', 'd')`,
+      `INSERT INTO public.pain_points (research_session_id, title, description, dedupe_key)
+       VALUES ($1, 't', 'd', 'k')`,
     ],
     [
       "business_opportunities.research_session_id",
-      `INSERT INTO public.business_opportunities (research_session_id, name, description)
-       VALUES ($1, 'n', 'd')`,
+      `INSERT INTO public.business_opportunities (research_session_id, pain_point_id, name, description, dedupe_key)
+       VALUES ($1, gen_random_uuid(), 'n', 'd', 'k')`,
     ],
     [
       "opportunity_scores.business_opportunity_id",
@@ -156,14 +176,16 @@ describe("orphan inserts are rejected", () => {
   it("rejects link rows pointing at missing parents", async () => {
     expect(
       await sqlState(
-        `INSERT INTO public.pain_point_evidence (pain_point_id, evidence_record_id) VALUES ($1, $2)`,
-        [missing, seeded.evidenceRecordId],
+        `INSERT INTO public.pain_point_evidence (research_session_id, pain_point_id, evidence_record_id)
+         VALUES ($3, $1, $2)`,
+        [missing, seeded.evidenceRecordId, seeded.researchSessionId],
       ),
     ).toBe(FK_VIOLATION);
     expect(
       await sqlState(
-        `INSERT INTO public.opportunity_claims (business_opportunity_id, claim_id) VALUES ($1, $2)`,
-        [seeded.businessOpportunityId, missing],
+        `INSERT INTO public.opportunity_claims (research_session_id, business_opportunity_id, claim_id)
+         VALUES ($3, $1, $2)`,
+        [seeded.businessOpportunityId, missing, seeded.researchSessionId],
       ),
     ).toBe(FK_VIOLATION);
   });
@@ -199,11 +221,16 @@ describe("CHECK constraints", () => {
       "completed",
       "failed",
     ]) {
+      // The Failure_Record invariant requires failure fields exactly when status is 'failed'.
       expect(
-        await sqlState(`UPDATE public.research_sessions SET status = $2 WHERE id = $1`, [
-          seeded.researchSessionId,
-          status,
-        ]),
+        await sqlState(
+          `UPDATE public.research_sessions
+           SET status = $2,
+               failure_code = CASE WHEN $2 = 'failed' THEN 'internal_error' END,
+               failed_at_status = CASE WHEN $2 = 'failed' THEN 'pending' END
+           WHERE id = $1`,
+          [seeded.researchSessionId, status],
+        ),
       ).toBeUndefined();
     }
   });
@@ -211,8 +238,8 @@ describe("CHECK constraints", () => {
   it("rejects an out-of-range research_jobs.state", async () => {
     expect(
       await sqlState(
-        `INSERT INTO public.research_jobs (research_session_id, stage, state)
-         VALUES ($1, 'pain_discovery', 'bogus')`,
+        `INSERT INTO public.research_jobs (research_session_id, stage, state, max_attempts)
+         VALUES ($1, 'pain_discovery', 'bogus', 3)`,
         [seeded.researchSessionId],
       ),
     ).toBe(CHECK_VIOLATION);
@@ -221,8 +248,8 @@ describe("CHECK constraints", () => {
   it("rejects an out-of-range claims.audit_status", async () => {
     expect(
       await sqlState(
-        `INSERT INTO public.claims (research_session_id, statement, audit_status)
-         VALUES ($1, 's', 'bogus')`,
+        `INSERT INTO public.claims (research_session_id, statement, audit_status, dedupe_key)
+         VALUES ($1, 's', 'bogus', 'bogus-key')`,
         [seeded.researchSessionId],
       ),
     ).toBe(CHECK_VIOLATION);

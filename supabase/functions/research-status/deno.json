@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "lib": ["deno.window"]
+  },
+  "imports": {
+    "@problem-hunter/contracts": "../../../packages/contracts/src/index.ts",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@^2.120.0",
+    "zod": "npm:zod@^4.1.0"
+  }
+}

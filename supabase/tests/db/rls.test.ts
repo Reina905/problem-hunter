@@ -32,6 +32,18 @@ const TABLES = [
   "extraction_cache",
   "ai_analysis_cache",
   "cache_locks",
+  "research_progress",
+  "cache_metrics",
+  "claim_evidence",
+  "pain_point_claims",
+  "competitor_pain_points",
+  "competitor_claims",
+  "market_gap_claims",
+  "opportunity_market_gaps",
+  "opportunity_competitors",
+  "audience_profiles",
+  "research_limitations",
+  "stage_checkpoints",
 ] as const;
 
 const ROLES: readonly ClientRole[] = ["anon", "authenticated"];
@@ -50,7 +62,7 @@ describe("RLS deny-by-default", () => {
     await db?.drop();
   });
 
-  it("covers exactly the twenty tables in public", async () => {
+  it("covers exactly the thirty-two tables in public", async () => {
     const { rows } = await db.client.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') ORDER BY c.relname`,
@@ -109,6 +121,9 @@ describe("RLS deny-by-default", () => {
       await db.client.query("BEGIN");
       try {
         await db.client.query(`GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role}`);
+        // Lift the Spec 05 status-write guard (DD8) for this rolled-back transaction,
+        // so RLS stays the only barrier these tests measure.
+        await db.client.query("SELECT set_config('ph.status_write', 'on', true)");
         await db.client.query(`SET LOCAL ROLE ${role}`);
         return await fn(db.client);
       } finally {

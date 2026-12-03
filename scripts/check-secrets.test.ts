@@ -89,6 +89,11 @@ describe("no property-based testing dependency", () => {
       const section = parsed[field];
       return typeof section === "object" && section !== null ? Object.keys(section) : [];
     });
-    expect(declared.filter((name) => PBT_PACKAGES.includes(name))).toEqual([]);
+    // Research Pipeline task 4.3 (Decision D17): the root manifest may declare
+    // `fast-check` and nothing else; every other manifest and package stays free.
+    const allowed = manifest === "package.json" ? ["fast-check"] : [];
+    expect(
+      declared.filter((name) => PBT_PACKAGES.includes(name) && !allowed.includes(name)),
+    ).toEqual([]);
   });
 });

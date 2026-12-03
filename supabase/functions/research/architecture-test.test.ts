@@ -509,3 +509,414 @@ describe("Architecture_Test: negative checks on in-memory samples", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// Task 15.1: runtime-coupling words, stage-contract shape, mod.ts surface, Web_App boundary.
+// ---------------------------------------------------------------------------
+
+const FORBIDDEN_CODE_WORDS: readonly { readonly rule: string; readonly pattern: RegExp }[] = [
+  { rule: "no-supabase-js", pattern: /@supabase\/supabase-js/ },
+  { rule: "no-pgmq", pattern: /pgmq/i },
+  { rule: "no-node-prefix", pattern: /\bnode:/ },
+];
+
+/** Comment-stripped text scan for forbidden runtime words in production domain/application files. */
+export function scanForbiddenWords(files: readonly SourceFile[]): Violation[] {
+  const violations: Violation[] = [];
+  for (const file of files) {
+    if (isTestFile(file.path) || layerOf(file.path) === null) continue;
+    const code = stripComments(file.text);
+    for (const { rule, pattern } of FORBIDDEN_CODE_WORDS) {
+      if (pattern.test(code)) violations.push({ file: file.path, rule, detail: String(pattern) });
+    }
+    if (usesDenoGlobal(file.text)) {
+      violations.push({ file: file.path, rule: "no-deno", detail: "Deno reference" });
+    }
+  }
+  return violations;
+}
+
+/** Returns the declared `name: type` members of `interface <name> { ... }` (top-level members only). */
+export function declaredMembers(
+  text: string,
+  interfaceName: string,
+): { readonly name: string; readonly type: string }[] {
+  const code = stripComments(text);
+  const start = code.search(new RegExp(`\\binterface\\s+${interfaceName}\\b[^{]*\\{`));
+  if (start < 0) return [];
+  const open = code.indexOf("{", start);
+  let depth = 0;
+  let end = open;
+  for (let i = open; i < code.length; i += 1) {
+    if (code[i] === "{") depth += 1;
+    if (code[i] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  const body = code.slice(open + 1, end);
+  const members: { name: string; type: string }[] = [];
+  let level = 0;
+  let current = "";
+  const flush = (): void => {
+    const match = /^\s*(?:readonly\s+)?([A-Za-z_$][\w$]*)\??\s*([:(<][\s\S]*)$/.exec(current);
+    if (match?.[1] !== undefined) members.push({ name: match[1], type: (match[2] ?? "").trim() });
+    current = "";
+  };
+  for (const ch of body) {
+    if ("{([<".includes(ch)) level += 1;
+    if ("})]>".includes(ch)) level -= 1;
+    if ((ch === ";" || ch === "\n") && level <= 0) {
+      if (ch === ";" || !/[:|&=,]\s*$/.test(current)) flush();
+      else current += ch;
+      level = Math.max(level, 0);
+    } else current += ch;
+  }
+  flush();
+  return members;
+}
+
+const FORBIDDEN_MEMBER_NAME =
+  /^(db|database|sql|client|supabase\w*|pg\w*|repo|repository|repositories|owner\w*|principal|credential\w*|secret\w*|apiKey)$|Repository$|Client$/i;
+const FORBIDDEN_MEMBER_TYPE =
+  /SupabaseClient|Repository|Principal|\bOwner\b|CacheProvider|LLMProvider|Gemini|Tavily|WorldBank|HttpClient|createClient|\bPool(Client)?\b(?!.*Research)/;
+
+/** Stage contract members must be Facade-typed ports, never raw adapters, clients, or identities. */
+export function scanStageContract(text: string): Violation[] {
+  const violations: Violation[] = [];
+  for (const interfaceName of ["StageContext", "StageServices"]) {
+    const members = declaredMembers(text, interfaceName);
+    if (members.length === 0) {
+      violations.push({
+        file: interfaceName,
+        rule: "stage-contract-missing",
+        detail: "no members",
+      });
+    }
+    for (const member of members) {
+      if (FORBIDDEN_MEMBER_NAME.test(member.name) || FORBIDDEN_MEMBER_TYPE.test(member.type)) {
+        violations.push({
+          file: interfaceName,
+          rule: "stage-contract-exposes-forbidden-member",
+          detail: `${member.name}${member.type.slice(0, 40)}`,
+        });
+      }
+    }
+  }
+  return violations;
+}
+
+/** mod.ts must not export from, or import, anything under testing/. */
+export function scanModSurface(text: string): Violation[] {
+  return extractSpecifiers(text)
+    .filter((specifier) => /(^|\/)testing(\/|$)/.test(specifier))
+    .map((specifier) => ({ file: "mod.ts", rule: "mod-exports-testing", detail: specifier }));
+}
+
+/** Web_App may reach workspace code only through @problem-hunter/contracts. */
+export function scanWebBoundary(files: readonly SourceFile[]): Violation[] {
+  const violations: Violation[] = [];
+  for (const file of files) {
+    if (isTestFile(file.path)) continue;
+    for (const specifier of extractSpecifiers(file.text)) {
+      let reason: string | null = null;
+      if (specifier.startsWith(".")) {
+        const target = join(dirname(file.path), specifier).split(sep).join("/");
+        if (target.startsWith("..")) reason = "relative import leaves apps/web";
+      } else if (
+        specifier.startsWith("@problem-hunter/") &&
+        specifier !== "@problem-hunter/contracts" &&
+        !specifier.startsWith("@problem-hunter/contracts/")
+      ) {
+        reason = "workspace package other than contracts";
+      } else if (/supabase\/functions|\/research\/(domain|application|infra)\//.test(specifier)) {
+        reason = "backend module import";
+      }
+      if (reason !== null) {
+        violations.push({
+          file: file.path,
+          rule: "web-imports-only-contracts",
+          detail: `${reason}: ${specifier}`,
+        });
+      }
+    }
+  }
+  return violations;
+}
+
+function collectWebFiles(): SourceFile[] {
+  const webRoot = resolve(researchRoot, "../../../apps/web");
+  const results: SourceFile[] = [];
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".next") continue;
+      const full = join(directory, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(ts|tsx|mts)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
+        results.push({
+          path: relative(webRoot, full).split(sep).join("/"),
+          text: readFileSync(full, "utf8"),
+        });
+      }
+    }
+  };
+  walk(webRoot);
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// Task 18.1: Evidence_Opportunities layering (Requirements 1.2, 1.3, 1.4, 1.8, 1.9).
+// ---------------------------------------------------------------------------
+
+function isAgentScope(path: string): boolean {
+  return path.startsWith("application/agents/") || path.startsWith("domain/evidence/");
+}
+
+/** Provider_Port implementations (facades), infra/ modules, and in-memory doubles are all implementations. */
+const IMPLEMENTATION_PREFIXES = ["infra/", "testing/", "application/facades/"] as const;
+
+/**
+ * Agent_Handlers, prompt modules, and domain/evidence modules (production files) must not import a
+ * Provider_Port or store implementation, an infra/ module, a Supabase client, fetch, or an
+ * environment accessor. Port interfaces under application/ports/ stay importable.
+ */
+export function scanAgentScopeRules(files: readonly SourceFile[]): Violation[] {
+  const violations: Violation[] = [];
+  for (const file of files) {
+    if (isTestFile(file.path) || !isAgentScope(file.path)) continue;
+    const code = stripComments(file.text);
+    for (const specifier of extractSpecifiers(file.text)) {
+      if (/supabase/i.test(specifier)) {
+        violations.push({
+          file: file.path,
+          rule: "agent-no-supabase-import",
+          detail: specifier,
+        });
+      }
+      if (!specifier.startsWith(".")) continue;
+      const target = resolveRelative(file.path, specifier);
+      if (IMPLEMENTATION_PREFIXES.some((prefix) => target.startsWith(prefix))) {
+        violations.push({
+          file: file.path,
+          rule: "agent-no-implementation-import",
+          detail: specifier,
+        });
+      }
+    }
+    if (FETCH_CALL_PATTERN.test(code) || GLOBAL_FETCH_PATTERN.test(code)) {
+      violations.push({ file: file.path, rule: "agent-no-fetch", detail: "fetch" });
+    }
+    if (/\b(process|Deno)\s*\.\s*env\b|\bimport\s*\.\s*meta\s*\.\s*env\b/.test(code)) {
+      violations.push({ file: file.path, rule: "agent-no-env-read", detail: "env accessor" });
+    }
+  }
+  return violations;
+}
+
+describe("Architecture_Test: agent and evidence scope (repository scan)", () => {
+  it("scans agent handlers, prompt modules, and domain/evidence modules", () => {
+    const scoped = files.filter((file) => !isTestFile(file.path) && isAgentScope(file.path));
+    expect(scoped.some((file) => file.path.startsWith("domain/evidence/"))).toBe(true);
+    expect(scoped.some((file) => file.path.endsWith("/prompts.ts"))).toBe(true);
+    expect(scoped.some((file) => file.path.endsWith("-research.ts"))).toBe(true);
+    expect(scanAgentScopeRules(files)).toEqual([]);
+  });
+});
+
+describe("Architecture_Test: agent and evidence scope negative checks", () => {
+  const sample = (path: string, text: string): SourceFile[] => [{ path, text }];
+  const rules = (violations: Violation[]): string[] => violations.map((v) => v.rule);
+  const paths = [
+    "application/agents/pain-hunter/x.ts",
+    "application/agents/market-hunter/prompts.ts",
+    "domain/evidence/x.ts",
+  ];
+
+  it.each([
+    ["an infra module", "import { a } from '@@infra/supabase-evidence-store.ts';"],
+    ["a testing double", "import { a } from '@@testing/in-memory-store.ts';"],
+    ["a facade implementation", "import { a } from '@@application/facades/search-facade.ts';"],
+    ["a Supabase client", 'import { createClient } from "@supabase/supabase-js";'],
+    ["fetch", "const r = await fetch(u);"],
+    ["globalThis.fetch", "const f = globalThis.fetch;"],
+    ["process.env", "const k = process.env.X;"],
+    ["Deno.env", 'const k = Deno.env.get("X");'],
+  ])("flags %s", (_name, text) => {
+    for (const path of paths) {
+      // "@@" stands for the relative prefix that reaches the research root from this file.
+      const up = relative(dirname(path), ".").split(sep).join("/");
+      expect(scanAgentScopeRules(sample(path, text.replace("@@", `${up}/`)))).not.toEqual([]);
+    }
+  });
+
+  it("names the violated rule", () => {
+    expect(
+      rules(
+        scanAgentScopeRules(
+          sample(paths[0]!, 'import { a } from "../../../infra/supabase-findings-store.ts";'),
+        ),
+      ),
+    ).toContain("agent-no-implementation-import");
+    expect(rules(scanAgentScopeRules(sample(paths[2]!, "await fetch(u);")))).toContain(
+      "agent-no-fetch",
+    );
+  });
+
+  it("allows port interfaces, domain imports, test files, comments, and other layers", () => {
+    expect(
+      scanAgentScopeRules(
+        sample(
+          paths[0]!,
+          'import type { EvidenceStore } from "../../ports/evidence-store.ts";\nimport { a } from "../../../domain/evidence/scores.ts";\n// fetch(u) process.env',
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      scanAgentScopeRules(sample("application/agents/x.test.ts", "fetch(u); process.env.X")),
+    ).toEqual([]);
+    expect(scanAgentScopeRules(sample("infra/x.ts", "fetch(u); process.env.X"))).toEqual([]);
+    expect(scanAgentScopeRules(sample(paths[0]!, "prefetch(u); a.fetch(u);"))).toEqual([]);
+  });
+
+  it("flags a circular import inside application/agents", () => {
+    const cyclic: SourceFile[] = [
+      { path: "application/agents/a.ts", text: 'import { b } from "./b.ts";' },
+      { path: "application/agents/b.ts", text: 'import { a } from "./a.ts";' },
+    ];
+    expect(findCycles(cyclic)).toHaveLength(1);
+  });
+
+  it("flags mod.ts exporting a testing/ module through any export form", () => {
+    expect(rules(scanModSurface('export * from "./testing/in-memory-store.ts";'))).toContain(
+      "mod-exports-testing",
+    );
+    expect(rules(scanModSurface('export type { A } from "./testing/types.ts";'))).toContain(
+      "mod-exports-testing",
+    );
+  });
+});
+
+describe("Architecture_Test: pipeline boundaries (repository scan)", () => {
+  it("has no @supabase/supabase-js, pgmq, node:, or Deno in domain and application code", () => {
+    expect(scanForbiddenWords(files)).toEqual([]);
+  });
+
+  it("keeps StageContext and StageServices free of provider ports, clients, repositories, and identities", () => {
+    const text = readFileSync(resolve(researchRoot, "application/ports/stage-handler.ts"), "utf8");
+    expect(declaredMembers(text, "StageContext").map((m) => m.name)).toEqual([
+      "sessionId",
+      "configuration",
+      "scopeLimits",
+      "abortSignal",
+      "attempt",
+      "services",
+    ]);
+    expect(declaredMembers(text, "StageServices").map((m) => m.name)).toEqual([
+      "search",
+      "extraction",
+      "analyze",
+      "economicData",
+      "researchPool",
+      "concurrencyLimiter",
+      "progress",
+    ]);
+    expect(scanStageContract(text)).toEqual([]);
+  });
+
+  it("exports nothing from testing/ in mod.ts", () => {
+    expect(scanModSurface(readFileSync(resolve(researchRoot, "mod.ts"), "utf8"))).toEqual([]);
+  });
+
+  it("imports only @problem-hunter/contracts from the Web_App", () => {
+    const webFiles = collectWebFiles();
+    expect(webFiles.some((file) => file.path === "app/page.tsx")).toBe(true);
+    expect(scanWebBoundary(webFiles)).toEqual([]);
+  });
+});
+
+describe("Architecture_Test: pipeline boundary negative checks", () => {
+  const sample = (path: string, text: string): SourceFile[] => [{ path, text }];
+  const rules = (violations: Violation[]): string[] => violations.map((v) => v.rule);
+
+  it.each([
+    ["supabase-js", 'import { createClient } from "@supabase/supabase-js";', "no-supabase-js"],
+    ["pgmq", "const q = 'pgmq.send';", "no-pgmq"],
+    ["node:", 'import fs from "node:fs";', "no-node-prefix"],
+    ["Deno", "const e = Deno.env;", "no-deno"],
+  ])("flags %s in domain and application", (_name, text, rule) => {
+    expect(rules(scanForbiddenWords(sample("domain/x.ts", text)))).toContain(rule);
+    expect(rules(scanForbiddenWords(sample("application/x.ts", text)))).toContain(rule);
+  });
+
+  it("ignores forbidden words in comments and test files", () => {
+    expect(
+      scanForbiddenWords(sample("application/x.ts", "// pgmq message id\nexport const a = 1;")),
+    ).toEqual([]);
+    expect(scanForbiddenWords(sample("application/x.test.ts", "pgmq node:fs"))).toEqual([]);
+  });
+
+  const contract = (ctxExtra: string, servicesExtra: string): string => `
+    export interface StageServices {
+      readonly search: SearchProvider;
+      readonly analyze: StageAnalyze;
+      ${servicesExtra}
+    }
+    export interface StageContext {
+      readonly sessionId: string;
+      readonly services: StageServices;
+      ${ctxExtra}
+    }`;
+
+  it("accepts a clean stage contract", () => {
+    expect(scanStageContract(contract("", ""))).toEqual([]);
+  });
+
+  it.each([
+    ["a database client in StageContext", "readonly db: SupabaseClient;", ""],
+    ["a repository in StageServices", "", "readonly jobs: JobRepository;"],
+    ["a Principal in StageContext", "readonly principal: Principal;", ""],
+    ["an owner in StageContext", "readonly owner: Owner;", ""],
+    ["a raw Gemini adapter in StageServices", "", "readonly llm: GeminiAdapter;"],
+    ["a raw cache provider in StageServices", "", "readonly cache: CacheProvider;"],
+    ["a member named client", "", "readonly client: unknown;"],
+  ])("flags %s", (_name, ctxExtra, servicesExtra) => {
+    expect(rules(scanStageContract(contract(ctxExtra, servicesExtra)))).toContain(
+      "stage-contract-exposes-forbidden-member",
+    );
+  });
+
+  it("flags a missing contract so the check cannot pass vacuously", () => {
+    expect(rules(scanStageContract("export const a = 1;"))).toContain("stage-contract-missing");
+  });
+
+  it("flags mod.ts exporting from testing/", () => {
+    expect(rules(scanModSurface('export { fakeClock } from "./testing/fake-clock.ts";'))).toContain(
+      "mod-exports-testing",
+    );
+    expect(scanModSurface('export { systemClock } from "./infra/system-clock.ts";')).toEqual([]);
+  });
+
+  it("flags Web_App imports of backend code or other workspace packages", () => {
+    expect(
+      rules(
+        scanWebBoundary(
+          sample("app/a.ts", 'import { a } from "../../../supabase/functions/research/mod.ts";'),
+        ),
+      ),
+    ).toContain("web-imports-only-contracts");
+    expect(
+      rules(scanWebBoundary(sample("app/a.ts", 'import a from "@problem-hunter/other";'))),
+    ).toContain("web-imports-only-contracts");
+    expect(
+      scanWebBoundary(
+        sample(
+          "app/a.ts",
+          'import { a } from "@problem-hunter/contracts";\nimport { b } from "./b.ts";',
+        ),
+      ),
+    ).toEqual([]);
+  });
+});

@@ -28,9 +28,11 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@supabase/supabase-js": "^2.120.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
     "eslint": "^10.16.0",
+    "fast-check": "4.11.0",
     "pg": "^8.23.1",
     "prettier": "^3.10.1",
     "typescript": "^6.0.3",

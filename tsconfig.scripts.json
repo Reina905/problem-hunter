@@ -3,7 +3,10 @@
   "compilerOptions": {
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@problem-hunter/contracts": ["./packages/contracts/src/index.ts"]
+    }
   },
   "include": ["scripts/**/*.ts", "supabase/tests/**/*.ts"],
   "exclude": ["node_modules", "scripts/__fixtures__"]

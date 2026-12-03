@@ -69,3 +69,68 @@ deno_version = 2
 # The health endpoint is a public liveness check.
 [functions.health]
 verify_jwt = false
+
+# Research Pipeline functions (Spec 04).
+# SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are injected by the platform; the
+# remaining variables (ALLOWED_ORIGINS, PIPELINE_WORKER_SECRET, CACHE_ADMIN_SECRET, ...)
+# are documented in .env.example and set as function secrets.
+
+# Authorized by the handler itself: a Supabase Auth user token (verified through the Auth
+# service) or the x-anonymous-credential header, checked against the stored hash. A
+# Principal is never taken from the request body. verify_jwt is false because anonymous
+# visitors hold no user JWT and the new sb_publishable_ keys are not JWTs at all; a Bearer
+# equal to the project anon/publishable key is treated as anonymous. Authorization does
+# not depend on this setting.
+[functions.research-create]
+verify_jwt = false
+
+# Same model as research-create: user token or x-anonymous-credential verified by the
+# handler, with session ownership enforced there (unauthorized and missing sessions both
+# return 404). verify_jwt is false for the same reason.
+[functions.research-status]
+verify_jwt = false
+
+# Internal route called by pg_cron. Authorized only by the shared secret
+# PIPELINE_WORKER_SECRET compared in constant time by the handler. It must not
+# rely on a JWT: a user token or the publishable key is rejected by the handler.
+[functions.research-worker]
+verify_jwt = false
+
+# Internal, server-side only. Authorized only by CACHE_ADMIN_SECRET; never JWT.
+[functions.cache-stats]
+verify_jwt = false
+
+# Internal, server-side only. Authorized only by CACHE_ADMIN_SECRET; never JWT.
+[functions.cache-invalidate]
+verify_jwt = false
+
+# Evidence and Opportunities read routes (Spec 05): research-results, pain-points,
+# pain-point-detail, market-analysis, opportunities, opportunity-detail, evidence, and
+# opportunity-audit. Anonymous visitors hold no JWT, so verify_jwt is false for each. The
+# handler verifies credentials itself (a Supabase Auth user token or the
+# x-anonymous-credential header, checked against the stored hash) and enforces session
+# ownership; a missing, foreign, or unknown resource returns the same 404. Authorization
+# does not depend on this setting.
+[functions.research-results]
+verify_jwt = false
+
+[functions.pain-points]
+verify_jwt = false
+
+[functions.pain-point-detail]
+verify_jwt = false
+
+[functions.market-analysis]
+verify_jwt = false
+
+[functions.opportunities]
+verify_jwt = false
+
+[functions.opportunity-detail]
+verify_jwt = false
+
+[functions.evidence]
+verify_jwt = false
+
+[functions.opportunity-audit]
+verify_jwt = false

@@ -74,4 +74,76 @@ describe("Research Core Deno portability", () => {
     },
     timeoutMs,
   );
+
+  // Req 1.11, 23.14: every pipeline Edge Function entry point type-checks under
+  // Deno with its own config (scripts/run-deno.mjs also covers them in `pnpm check`).
+  const pipelineEntryPoints = [
+    "research-create",
+    "research-status",
+    "research-worker",
+    "cache-stats",
+    "cache-invalidate",
+  ] as const;
+
+  // Req 1.10, 28.13: the eight Evidence and Opportunities entry points.
+  const evidenceEntryPoints = [
+    "research-results",
+    "pain-points",
+    "pain-point-detail",
+    "market-analysis",
+    "opportunities",
+    "opportunity-detail",
+    "evidence",
+    "opportunity-audit",
+  ] as const;
+
+  const sourceFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((item) => {
+      const path = join(dir, item.name);
+      if (item.isDirectory()) {
+        return item.name === "node_modules" ? [] : sourceFiles(path);
+      }
+      return item.name.endsWith(".ts") && !item.name.endsWith(".test.ts") ? [path] : [];
+    });
+
+  const specifiers = (path: string): string[] =>
+    [
+      ...readFileSync(path, "utf8").matchAll(
+        /^\s*(?:import|export)\b[^;'"]*?\bfrom\s+["']([^"']+)["']/gm,
+      ),
+    ].map((match) => match[1] ?? "");
+
+  it("uses explicit .ts extensions on every relative import in production sources", () => {
+    const offenders = sourceFiles(researchDir).flatMap((file) =>
+      specifiers(file)
+        .filter((spec) => spec.startsWith(".") && !spec.endsWith(".ts"))
+        .map((spec) => `${relative(repoRoot, file)}: ${spec}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("uses no Node built-ins in domain or application sources", () => {
+    const offenders = ["domain", "application"].flatMap((layer) =>
+      sourceFiles(join(researchDir, layer)).flatMap((file) =>
+        specifiers(file)
+          .filter((spec) => spec.startsWith("node:"))
+          .map((spec) => `${relative(repoRoot, file)}: ${spec}`),
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it.each([...pipelineEntryPoints, ...evidenceEntryPoints])(
+    "type-checks the %s entry point",
+    (name) => {
+      if (!denoInstalled()) {
+        console.log(`[deno:${name}] SKIPPED: Deno is not installed.`);
+        return;
+      }
+      const dir = `supabase/functions/${name}`;
+      const check = runDeno(["check", "--config", `${dir}/deno.json`, `${dir}/index.ts`]);
+      expect(check.status, check.output).toBe(0);
+    },
+    timeoutMs,
+  );
 });

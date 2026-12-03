@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // Database test project. Kept separate from the default unit run
@@ -8,6 +9,14 @@ import { defineConfig } from "vitest/config";
 // they verify the Supabase schema and migrations. The setup file refuses to
 // run unless DATABASE_URL is classified as local or isolated.
 export default defineConfig({
+  resolve: {
+    alias: {
+      // The Supabase implementations under test import the shared contracts package.
+      "@problem-hunter/contracts": fileURLToPath(
+        new URL("./packages/contracts/src/index.ts", import.meta.url),
+      ),
+    },
+  },
   test: {
     environment: "node",
     include: ["supabase/tests/db/**/*.test.ts"],

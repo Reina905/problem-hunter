@@ -9,3 +9,6 @@ export interface StageScheduler {
     stage: ResearchStage,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly cause: unknown }>;
 }
+
+export type StageAgentType =
+  "pain_hunter" | "market_hunter" | "opportunity_architect" | "evidence_auditor";

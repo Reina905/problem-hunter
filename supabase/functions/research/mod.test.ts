@@ -76,6 +76,16 @@ Deno.test("mod.ts exposes the use case factories, errorMapper, and default imple
     "SOURCE_CATALOG",
     "isAcceptableExtractionUrl",
     "createGuardedHttpClient",
+    "makePipelineComposition",
+    "makeResultsComposition",
+    "isInternalSecretValid",
+    "makeRunStageJob",
+    "makeRunRecoverySweep",
+    "makeCacheManager",
+    "makeHandlerRegistry",
+    "makeBudgetEnforcer",
+    "makeAgentHandlers",
+    "makeEvidenceAuditHandler",
   ] as const;
   const exported = core as Record<string, unknown>;
   for (const name of expected) {
@@ -90,47 +100,78 @@ Deno.test("the research directory has no index.ts", async () => {
   assert(!(await exists(new URL("./index.ts", researchDir))), "research/index.ts exists");
 });
 
-Deno.test("no Supabase repository implementation exists in the research directory", async () => {
-  const skip = new Set(["node_modules"]);
-  const offending: string[] = [];
-  for await (const file of walk(researchDir, skip)) {
-    if (!file.pathname.endsWith(".ts") || file.pathname.endsWith(".test.ts")) continue;
-    const baseName = file.pathname.split("/").pop() ?? "";
-    if (/supabase/i.test(baseName)) {
-      offending.push(file.pathname);
-      continue;
+Deno.test(
+  "Supabase implementations live only in infra/, never in domain/ or application/",
+  async () => {
+    // Spec 04 (Research Pipeline) legitimately adds Supabase-backed repositories and
+    // adapters, but only as infrastructure. Domain, application, testing and mod.ts
+    // must stay free of Supabase files and of Supabase client imports.
+    const skip = new Set(["node_modules"]);
+    const researchPath = researchDir.pathname;
+    const offending: string[] = [];
+    for await (const file of walk(researchDir, skip)) {
+      if (!file.pathname.endsWith(".ts") || file.pathname.endsWith(".test.ts")) continue;
+      const relative = file.pathname.slice(researchPath.length);
+      if (relative.startsWith("infra/")) continue;
+      const baseName = relative.split("/").pop() ?? "";
+      if (/supabase/i.test(baseName)) {
+        offending.push(relative);
+        continue;
+      }
+      const source = await Deno.readTextFile(file);
+      if (
+        specifiers(source).some((s) => /supabase-js|@supabase|(^|\/)infra\/[^"']*supabase/i.test(s))
+      ) {
+        offending.push(relative);
+      }
     }
-    const source = await Deno.readTextFile(file);
-    if (specifiers(source).some((s) => /supabase-js|@supabase/i.test(s))) {
-      offending.push(file.pathname);
-    }
-  }
-  assert(offending.length === 0, `Supabase usage in research/: ${offending.join(", ")}`);
-});
+    assert(offending.length === 0, `Supabase usage outside infra/: ${offending.join(", ")}`);
+  },
+);
 
-Deno.test("no migration was added by Research Core or Provider Integration", async () => {
-  const migrations = new URL("supabase/migrations/", repoRoot);
-  const names: string[] = [];
-  for await (const entry of Deno.readDir(migrations)) {
-    if (entry.isFile && entry.name.endsWith(".sql")) names.push(entry.name);
-  }
-  const researchRelated = names.filter((n) => /research[-_]?core|provider/i.test(n));
-  assert(
-    researchRelated.length === 0,
-    `Research Core or provider migration found: ${researchRelated.join(", ")}`,
-  );
-  // Fixed list of the migrations that predate Research Core and Provider Integration:
-  // the Foundation schema and the platform hardening that revokes API access to
-  // the Supabase-provided rls_auto_enable() function.
-  const existing = [
-    "20250101000000_initial_schema.sql",
-    "20261203140000_revoke_rls_auto_enable_execute.sql",
-  ];
-  assert(
-    names.length === existing.length && existing.every((n) => names.includes(n)),
-    `Unexpected migrations: ${names.join(", ")}`,
-  );
-});
+Deno.test(
+  "migrations are the known set: Foundation, platform hardening, Research Pipeline",
+  async () => {
+    const migrations = new URL("supabase/migrations/", repoRoot);
+    const names: string[] = [];
+    for await (const entry of Deno.readDir(migrations)) {
+      if (entry.isFile && entry.name.endsWith(".sql")) names.push(entry.name);
+    }
+    const researchRelated = names.filter((n) => /research[-_]?core|provider/i.test(n));
+    assert(
+      researchRelated.length === 0,
+      `Research Core or provider migration found: ${researchRelated.join(", ")}`,
+    );
+    // Fixed list of the migrations not owned by Research Core or Provider
+    // Integration: the Foundation schema, the platform hardening that revokes API
+    // access to the Supabase-provided rls_auto_enable() function, and the
+    // Research Pipeline (Spec 04) migrations.
+    const existing = [
+      "20250101000000_initial_schema.sql",
+      "20261203140000_revoke_rls_auto_enable_execute.sql",
+      "20261204000000_research_pipeline_core.sql",
+      "20261204000100_research_pipeline_queue.sql",
+      "20261204000200_research_pipeline_cache_functions.sql",
+      "20261204000300_research_pipeline_budget_pool.sql",
+      "20261204000400_research_pipeline_progress_realtime.sql",
+      "20261204000500_research_pipeline_worker_schedule.sql",
+      "20261204000600_research_pipeline_session_functions.sql",
+      "20261204000700_research_pipeline_job_scans.sql",
+      "20261204000800_research_pipeline_cache_stats.sql",
+      "20261204000900_research_pipeline_read_helpers.sql",
+      "20261204001000_research_pipeline_realtime_policy_fix.sql",
+      // Evidence and Opportunities (Spec 05) migrations.
+      "20261205000000_evidence_opportunities_schema.sql",
+      "20261205000100_evidence_opportunities_invariants.sql",
+      "20261205000200_evidence_opportunities_functions.sql",
+      "20261205000300_evidence_opportunities_store_functions.sql",
+    ];
+    assert(
+      names.length === existing.length && existing.every((n) => names.includes(n)),
+      `Unexpected migrations: ${names.join(", ")}`,
+    );
+  },
+);
 
 Deno.test("apps/web contains no Research Core import", async () => {
   const webDir = new URL("apps/web/", repoRoot);

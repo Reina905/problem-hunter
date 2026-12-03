@@ -6,7 +6,7 @@
  * (Deno is a documented prerequisite, so CI and contributors should have it).
  */
 import { spawnSync } from "node:child_process";
-import { readdirSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const mode = process.argv[2];
@@ -37,6 +37,18 @@ if (functions.length === 0) {
 }
 
 for (const dir of functions) {
+  // Route tests that import vitest run under vitest, not Deno; only Deno-native tests run here.
+  const denoTests =
+    mode === "test"
+      ? readdirSync(dir)
+          .filter((name) => name.endsWith(".test.ts"))
+          .map((name) => join(dir, name))
+          .filter((file) => !readFileSync(file, "utf8").includes('from "vitest"'))
+      : [];
+  if (mode === "test" && denoTests.length === 0) {
+    console.log(`[deno:test] ${dir}: no Deno-native tests (route tests run under vitest).`);
+    continue;
+  }
   const config = join(dir, "deno.json");
   const configArgs = existsSync(config) ? ["--config", config] : [];
   const args =
@@ -46,9 +58,11 @@ for (const dir of functions) {
           "test",
           ...configArgs,
           "--no-prompt",
+          // Functions without Deno-side tests (route tests run under vitest) are not an error.
+          "--permit-no-files",
           // Least privilege: only the variables the handler reads and the tests set.
           "--allow-env=ALLOWED_ORIGINS,LLM_API_KEY,SUPABASE_SERVICE_ROLE_KEY",
-          dir,
+          ...denoTests,
         ];
   console.log(`[deno:${mode}] deno ${args.join(" ")}`);
   const result = spawnSync("deno", args, { stdio: "inherit" });

@@ -9,6 +9,19 @@
 
 const MAX_URL_LENGTH = 2048;
 
+/**
+ * The core tsconfig has no DOM or Deno lib (`types: []`), so the WHATWG `URL` global is
+ * declared here with only the members used. Deno and Node provide it at runtime.
+ */
+interface ParsedUrl {
+  readonly protocol: string;
+  readonly username: string;
+  readonly password: string;
+  readonly port: string;
+  readonly hostname: string;
+}
+declare const URL: new (input: string) => ParsedUrl;
+
 type Ipv4Range = readonly [address: number, prefixLength: number];
 
 function ipv4(a: number, b: number, c: number, d: number): number {
@@ -131,7 +144,7 @@ function rawHostOf(rawUrl: string): string | null {
 
 export function isAcceptableExtractionUrl(rawUrl: string): boolean {
   if (rawUrl.length > MAX_URL_LENGTH) return false;
-  let url: URL;
+  let url: ParsedUrl;
   try {
     url = new URL(rawUrl);
   } catch {

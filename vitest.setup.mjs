@@ -5,6 +5,8 @@ const credentialVariables = [
   "SEARCH_API_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
   "SUPABASE_DB_URL",
+  "PIPELINE_WORKER_SECRET",
+  "CACHE_ADMIN_SECRET",
 ];
 
 for (const name of credentialVariables) {
