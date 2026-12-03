@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "lib": ["deno.window"]
+  },
+  "imports": {
+    "@problem-hunter/contracts": "../../../packages/contracts/src/index.ts",
+    "zod": "npm:zod@^4.1.0"
+  }
+}

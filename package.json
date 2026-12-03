@@ -11,7 +11,7 @@
     "pnpm": ">=10.33.0"
   },
   "scripts": {
-    "typecheck": "pnpm --filter @problem-hunter/contracts --filter @problem-hunter/web run typecheck && tsc --noEmit -p tsconfig.scripts.json && node scripts/run-deno.mjs check",
+    "typecheck": "pnpm --filter @problem-hunter/contracts --filter @problem-hunter/web run typecheck && tsc --noEmit -p tsconfig.scripts.json && node scripts/run-tsc-project.mjs supabase/functions/research/tsconfig.core.json && node scripts/run-tsc-project.mjs supabase/functions/research/tsconfig.json && node scripts/run-deno.mjs check",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "format": "prettier --write .",

@@ -138,6 +138,47 @@ Copy `.env.example` to `.env.local`. Real environment files (`.env`, `.env.local
 
 Backend configuration is validated at startup by a Zod schema in `packages/contracts`. A failure names the variable and never prints its value. `pnpm check:secrets` fails if a tracked file matches a known secret pattern.
 
+## Research Core
+
+`supabase/functions/research/` holds the framework-independent Research Core (Spec 02): the research session lifecycle, configuration validation, and use cases. Entry point: `mod.ts`.
+
+```text
+supabase/functions/research/
+├── domain/         # Entities, state transitions, business rules
+├── application/    # Use cases and the ports (interfaces) they need
+├── infra/          # Implementations of application ports
+└── testing/        # In-memory doubles, fixtures, and contract suites
+```
+
+Layer rules (enforced by `architecture-test.test.ts`):
+
+- `domain` depends on nothing.
+- `application` depends only on `domain` and `packages/contracts`.
+- `infra` and `testing` implement application ports. Nothing in `domain` or `application` imports them.
+
+### Running the tests
+
+| Command                                       | Purpose                                                                                                                                                                    |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm vitest run supabase/functions/research` | Runs all Research Core tests. Needs no network, database, or provider keys.                                                                                                |
+| `deno-portability.test.ts` (part of above)    | Runs `deno check` on `mod.ts` and `deno test` on Deno-native tests (files using `Deno.test`) with no permissions beyond read. Prints `SKIPPED` when Deno is not installed. |
+| `pnpm check`                                  | Aggregate check (typecheck, lint, format, tests, guards). Run before a pull request.                                                                                       |
+
+In-memory doubles in `testing/` (for example `in-memory-research-session-repository.ts`) stand in for persistence. The shared contract suites in `testing/contracts/` define the behavior every port implementation must satisfy. Run a new implementation through the same suite as the in-memory double.
+
+### Settings
+
+Research Core settings are in the `Research Core` section of `.env.example`: `ANONYMOUS_SESSION_TTL_SECONDS`, `SCOPE_STANDARD_MAX_SOURCES`, `SCOPE_STANDARD_MAX_QUERIES`, `SCOPE_STANDARD_MAX_EXTRACTIONS`, `SCOPE_STANDARD_MAX_ANALYSES`, `SCOPE_STANDARD_MAX_CONCURRENCY`, `ANONYMOUS_MAX_ACTIVE_SESSIONS`, and `USER_MAX_ACTIVE_SESSIONS`. They are validated by a Zod schema in `packages/contracts`.
+
+### Scope boundary
+
+Spec 02 contains no Supabase repository, no Edge Function route, no provider code, and no migration. Those belong to Spec 03 (providers) and Spec 04 (pipeline and persistence).
+
+Spec 04 obligations:
+
+- Read the stored session status before executing a requested stage.
+- Add the Failure_Record columns by migration.
+
 ## Deployment
 
 The web application and the backend deploy independently:
