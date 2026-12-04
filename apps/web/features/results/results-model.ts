@@ -132,9 +132,11 @@ export function confirmedPainPoints(
 ): ResultsOverview["painPoints"] {
   return entries
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => entry.painPoint.validationStatus === "validated")
+    .filter(({ entry }) => entry.painPoint.validationStatus !== "candidate")
     .sort(
       (a, b) =>
+        Number(b.entry.painPoint.validationStatus === "validated") -
+          Number(a.entry.painPoint.validationStatus === "validated") ||
         b.entry.painPoint.independentSourceCount - a.entry.painPoint.independentSourceCount ||
         a.index - b.index,
     )
@@ -151,7 +153,8 @@ export function weakPainPoints(
 ): ResultsOverview["painPoints"] {
   return entries
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => entry.painPoint.validationStatus === "weak")
+    // Weak pain points are now listed with the confirmed ones and their solution ideas.
+    .filter(() => false)
     .sort(
       (a, b) =>
         b.entry.painPoint.independentSourceCount - a.entry.painPoint.independentSourceCount ||
@@ -161,7 +164,9 @@ export function weakPainPoints(
 }
 /** The one fact shown for a pain point. Counts sources, never customers (Requirement 15.3). */
 export function independentSourcesText(sourceCount: number): string {
-  return `Confirmed by ${sourceCount} independent ${sourceCount === 1 ? "source" : "sources"}`;
+  return sourceCount >= 2
+    ? `Confirmed by ${sourceCount} independent sources`
+    : `Found in ${sourceCount} independent source, not yet confirmed`;
 }
 
 /** Source line of a weak signal. It counts sources and never says "confirmed". */

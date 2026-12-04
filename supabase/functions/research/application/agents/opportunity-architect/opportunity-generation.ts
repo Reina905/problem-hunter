@@ -188,7 +188,7 @@ export function makeOpportunityGenerationHandler(
       const snapshot = await ports.findings.loadFindings(sessionId);
       const validated = snapshot.painPoints
         // Only a problem with at least two independent sources is a finding.
-        .filter((painPoint) => painPoint.validationStatus === "validated")
+        .filter((painPoint) => painPoint.validationStatus !== "candidate")
         .sort((a, b) =>
           a.painPointId < b.painPointId ? -1 : a.painPointId > b.painPointId ? 1 : 0,
         );

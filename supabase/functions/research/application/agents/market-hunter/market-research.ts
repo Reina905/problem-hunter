@@ -220,7 +220,7 @@ export function makeMarketResearchHandler(
 
 function validatedPainPoints(snapshot: FindingsSnapshot): SnapshotPainPoint[] {
   return snapshot.painPoints
-    .filter((painPoint) => painPoint.validationStatus === "validated")
+    .filter((painPoint) => painPoint.validationStatus !== "candidate")
     .sort((a, b) => {
       const byTitle = normalizeKey(a.title).localeCompare(normalizeKey(b.title));
       return byTitle !== 0 ? byTitle : a.painPointId.localeCompare(b.painPointId);
