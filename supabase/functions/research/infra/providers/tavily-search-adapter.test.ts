@@ -212,6 +212,7 @@ describe("request construction", () => {
     expect(request?.body).not.toContain(API_KEY);
     expect(bodyOf(fake)).toEqual({
       query: baseRequest.query,
+      include_raw_content: "text",
       search_depth: "advanced",
       max_results: 7,
       include_domains: [...SOURCE_CATALOG.community.domains],
@@ -234,14 +235,15 @@ describe("request construction", () => {
   });
 
   it.each(SEARCHABLE_SOURCE_TYPES)(
-    "requests no answer, raw content, or images for %s",
+    "requests the page text but no answer or images for %s",
     async (sourceType) => {
       const { fake, adapter } = setup([{ json: tavilySearchEmpty }]);
       await adapter.search({ ...baseRequest, sourceType, countryCode: "US" });
       const body = bodyOf(fake);
-      for (const field of ["include_answer", "include_raw_content", "include_images"]) {
+      for (const field of ["include_answer", "include_images"]) {
         expect(body).not.toHaveProperty(field);
       }
+      expect(body).toHaveProperty("include_raw_content", "text");
     },
   );
 });
@@ -546,5 +548,28 @@ describe("failure scenarios", () => {
   it("classifies an oversized body as RESPONSE_TOO_LARGE", async () => {
     const { adapter } = setup([{ json: tavilySearchSuccess }], { maxResponseBytes: 50 });
     expect((await failureOf(adapter.search(baseRequest))).code).toBe("RESPONSE_TOO_LARGE");
+  });
+});
+
+describe("page text in results", () => {
+  it("puts the summary and then the page text into the snippet the agents quote from", async () => {
+    const { adapter } = setup([
+      {
+        json: {
+          results: [
+            {
+              title: "Thread",
+              url: "https://www.reddit.com/r/smallbusiness/comments/abc/thread",
+              content: "Short summary.",
+              raw_content: "I spend every Sunday reconciling invoices by hand.",
+            },
+          ],
+        },
+      },
+    ]);
+    const [result] = await adapter.search({ ...baseRequest, sourceType: "community" });
+    expect(result?.snippet).toBe(
+      "Short summary.\nI spend every Sunday reconciling invoices by hand.",
+    );
   });
 });

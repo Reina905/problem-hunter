@@ -75,7 +75,8 @@ import { systemClock } from "./system-clock.ts";
  * Version of the provider configuration folded into search and economic-data cache keys.
  * Bump it when an adapter change makes previously cached provider results incompatible.
  */
-export const PROVIDER_CONFIG_VERSION = "1";
+/** Bumped to 2 when search results started to carry page text, so older cached results are not reused. */
+export const PROVIDER_CONFIG_VERSION = "2";
 
 /** Every structured log entry the pipeline emits: identifiers and kinds only, never values. */
 export type PipelineLogEntry =

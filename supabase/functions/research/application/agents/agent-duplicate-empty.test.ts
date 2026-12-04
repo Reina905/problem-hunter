@@ -759,7 +759,8 @@ describe("a session with no validated Pain_Point", () => {
 
   it.each([
     ["no Pain_Point is discovered", { discovery: "none" } as Partial<Modes>],
-    ["no Pain_Point survives validation", { validation: "fabricated" } as Partial<Modes>],
+    // A pain point whose validation evidence is fabricated stays `weak` and still continues:
+    // it rests on its verified discovery quote, so it is not part of this table any more.
   ])("completes every later stage with the matching limitation when %s", async (_name, modes) => {
     const h = createHarness(modes);
     await h.runThrough("pain_validation");

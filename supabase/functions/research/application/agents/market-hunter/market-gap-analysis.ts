@@ -95,7 +95,8 @@ export function makeMarketGapAnalysisHandler(
 
       const snapshot = await ports.findings.loadFindings(sessionId);
       const validated = snapshot.painPoints
-        .filter((painPoint) => painPoint.validationStatus === "validated")
+        // Validated and weak: both rest on a verified quote from a real source.
+        .filter((painPoint) => painPoint.validationStatus !== "candidate")
         .sort((a, b) => {
           const byTitle = normalizeKey(a.title).localeCompare(normalizeKey(b.title));
           return byTitle !== 0 ? byTitle : a.painPointId.localeCompare(b.painPointId);

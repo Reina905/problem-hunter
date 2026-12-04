@@ -112,7 +112,7 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
     <div className="results-dashboard pain-point-list-view">
       <div className="pain-point-toolbar">
         <p role="status">
-          {confirmed.length} confirmed {confirmed.length === 1 ? "pain point" : "pain points"}
+          {confirmed.length} {confirmed.length === 1 ? "problem" : "problems"} found
         </p>
         <label>
           Sort by independent sources{" "}
@@ -157,7 +157,7 @@ export function PainPointExplorer({ sessionId, api, hints }: PainPointExplorerPr
       className="pain-point-explorer"
       eyebrow="Confirmed problems"
       title="Pain points"
-      subtitle="Each problem here is described by at least two independent sources."
+      subtitle="Each problem quotes what real people wrote, with links to the sources."
       back={{ href: `/research/${sessionId}`, label: "Back to the research" }}
     >
       {isUuid(sessionId) ? (

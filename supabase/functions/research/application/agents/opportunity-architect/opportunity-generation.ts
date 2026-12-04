@@ -186,9 +186,14 @@ export function makeOpportunityGenerationHandler(
       // Reads only persisted findings. No search and no extraction in this stage.
       const snapshot = await ports.findings.loadFindings(sessionId);
       const validated = snapshot.painPoints
-        .filter((painPoint) => painPoint.validationStatus === "validated")
-        .sort((a, b) =>
-          a.painPointId < b.painPointId ? -1 : a.painPointId > b.painPointId ? 1 : 0,
+        // Validated and weak: both rest on a verified quote from a real source.
+        .filter((painPoint) => painPoint.validationStatus !== "candidate")
+        // Validated first, so a limited analysis budget goes to the best-supported problems.
+        .sort(
+          (a, b) =>
+            (a.validationStatus === "validated" ? 0 : 1) -
+              (b.validationStatus === "validated" ? 0 : 1) ||
+            (a.painPointId < b.painPointId ? -1 : a.painPointId > b.painPointId ? 1 : 0),
         );
 
       if (validated.length === 0) {

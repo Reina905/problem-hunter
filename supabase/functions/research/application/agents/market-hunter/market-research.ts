@@ -215,11 +215,19 @@ export function makeMarketResearchHandler(
   };
 }
 
-/** `validated` Pain_Points in a stable order (normalized title, then identifier). */
+/**
+ * Pain_Points that finished validation (`validated` or `weak`): each rests on at least one
+ * verified quote from a real source. Validated ones come first, then by title and identifier.
+ */
+const statusRank = (painPoint: SnapshotPainPoint): number =>
+  painPoint.validationStatus === "validated" ? 0 : 1;
+
 function validatedPainPoints(snapshot: FindingsSnapshot): SnapshotPainPoint[] {
   return snapshot.painPoints
-    .filter((painPoint) => painPoint.validationStatus === "validated")
+    .filter((painPoint) => painPoint.validationStatus !== "candidate")
     .sort((a, b) => {
+      const byStatus = statusRank(a) - statusRank(b);
+      if (byStatus !== 0) return byStatus;
       const byTitle = normalizeKey(a.title).localeCompare(normalizeKey(b.title));
       return byTitle !== 0 ? byTitle : a.painPointId.localeCompare(b.painPointId);
     });

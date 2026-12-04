@@ -366,14 +366,15 @@ describe("opportunity generation handler", () => {
     expect(t.searches()).toBe(0);
   });
 
-  it("completes with no_validated_pain_points and makes no analysis call", async () => {
+  it("still builds opportunities for a weak pain point, which rests on a verified quote", async () => {
     const t = await setup({ validated: false });
+    t.llm.script(output([item("Payment follow-up assistant")]));
 
     await expect(t.handler.execute(t.context)).resolves.toBe("completed");
 
-    expect(t.llm.calls).toHaveLength(0);
-    expect(t.data.tables.opportunities.size).toBe(0);
-    expect(t.limitationCodes()).toContain("no_validated_pain_points:1");
+    expect(t.llm.calls).toHaveLength(1);
+    expect(t.data.tables.opportunities.size).toBe(1);
+    expect(t.limitationCodes()).not.toContain("no_validated_pain_points:1");
   });
 });
 

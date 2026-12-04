@@ -28,11 +28,22 @@ const TavilySearchResponseSchema = z.object({
       title: z.string(),
       url: z.string(),
       content: z.string(),
+      raw_content: z.string().nullish(),
       score: z.number().nullish(),
       published_date: z.string().nullish(),
     }),
   ),
 });
+
+/** Tavily's summary, then as much of the page text as fits: quotes must come from what is here. */
+function snippetText(item: {
+  readonly content: string;
+  readonly raw_content?: string | null;
+}): string {
+  const raw = item.raw_content?.trim() ?? "";
+  if (raw === "" || raw.includes(item.content.trim())) return raw === "" ? item.content : raw;
+  return `${item.content}\n${raw}`;
+}
 
 export type GuardedHttpClient = ReturnType<typeof createGuardedHttpClient>;
 
@@ -75,9 +86,12 @@ export function makeTavilySearchAdapter(
       }
 
       const domains = SOURCE_CATALOG[request.sourceType].domains;
-      // include_answer, include_raw_content, and include_images are omitted: Tavily defaults them to false.
+      // The page text comes back with each result. Community pages (Reddit, Quora) often refuse a
+      // separate extraction, so without it the agents only see a one-line summary and cannot quote
+      // what people actually wrote. include_answer and include_images stay off.
       const body: Record<string, unknown> = {
         query: request.query,
+        include_raw_content: "text",
         search_depth: request.searchDepth,
         max_results: request.maxResults,
       };
@@ -135,7 +149,7 @@ export function makeTavilySearchAdapter(
           url: item.url,
           host: url.hostname.toLowerCase(),
           title: truncateText(stripControlCharacters(item.title), MAX_TITLE_CHARS).text,
-          snippet: truncateText(stripControlCharacters(item.content), MAX_SNIPPET_CHARS).text,
+          snippet: truncateText(stripControlCharacters(snippetText(item)), MAX_SNIPPET_CHARS).text,
           sourceType: request.sourceType,
           provider: PROVIDER,
           retrievedAt,

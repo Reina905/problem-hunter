@@ -288,7 +288,7 @@ const CASES: readonly ViewCase[] = [
     success: envelope({ painPoints: [painSummary] }),
     empty: {
       result: envelope({ painPoints: [] }),
-      title: "We couldn't confirm any problem with enough independent sources.",
+      title: "We couldn't find a problem backed by a real source.",
     },
     expectSuccess: () => screen.findByRole("heading", { name: "Pain 1" }),
     mount(respond) {
@@ -481,7 +481,7 @@ const CASES: readonly ViewCase[] = [
           data: { ...resultsOverview, painPoints: [], counts: emptyCounts },
         },
       },
-      title: "We couldn't confirm any problem with enough independent sources.",
+      title: "We couldn't find a problem backed by a real source.",
     },
     // 401 and 404 show the unavailable state of Requirement 14.10 with the shared message.
     errorExceptions: { not_found: "unavailable", authentication: "unavailable" },
