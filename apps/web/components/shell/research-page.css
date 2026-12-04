@@ -159,29 +159,6 @@
   justify-items: start;
 }
 
-/* Loading state: a soft shimmering placeholder instead of a blank area. */
-.view-state-loading {
-  min-height: 160px;
-  border-radius: var(--radius-card);
-  background: linear-gradient(
-    100deg,
-    var(--color-surface-tint) 30%,
-    var(--color-surface) 50%,
-    var(--color-surface-tint) 70%
-  );
-  background-size: 300% 100%;
-  animation: research-skeleton 1600ms ease-in-out infinite;
-}
-
-@keyframes research-skeleton {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
-}
-
 .view-state-error,
 .view-state-unavailable,
 .research-page-body .view-state-empty {
@@ -961,12 +938,6 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .view-state-loading {
-    animation: none;
-  }
 }
 
 /* How to open the Kiro download. */

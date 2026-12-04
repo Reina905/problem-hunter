@@ -21,8 +21,9 @@ export const UNAVAILABLE_TITLE = "Research not found";
 export const UNAVAILABLE_EXPLANATION = "We could not find that, or you do not have access to it.";
 
 /** Banner text for a session that stopped early (Requirement 14.6). */
-export function stoppedEarlyBanner(failedStageName: string | null): string {
+export function stoppedEarlyBanner(failedStageName: string | null, byOwner = false): string {
   const where = failedStageName === null ? "before it finished" : `during ${failedStageName}`;
+  if (byOwner) return `You stopped this research ${where}. ${PARTIAL_RESULTS_NOTE}`;
   return `The research stopped early ${where}. ${PARTIAL_RESULTS_NOTE}`;
 }
 

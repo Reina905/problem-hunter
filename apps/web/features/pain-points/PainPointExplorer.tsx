@@ -91,7 +91,8 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
       isEmpty: (envelope) => confirmedOnly(envelope.data.painPoints).length === 0,
     },
   );
-  if (state.status === "loading") return <ViewState state="loading" label="Loading pain points" />;
+  if (state.status === "loading")
+    return <ViewState state="loading" label="Loading pain points" variant="cards" />;
   if (state.status === "error")
     return <ViewState state="error" error={state.error} onRetry={retry} />;
   if (state.status === "empty") {

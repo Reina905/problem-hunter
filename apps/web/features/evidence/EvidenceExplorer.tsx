@@ -201,7 +201,7 @@ function EvidenceList({
   }, [state]);
 
   if (state.status === "loading") {
-    return <ViewState state="loading" label="Loading evidence" />;
+    return <ViewState state="loading" label="Loading evidence" variant="rows" />;
   }
   if (state.status === "error") {
     return <ViewState state="error" error={state.error} onRetry={retry} />;

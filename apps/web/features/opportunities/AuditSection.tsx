@@ -152,7 +152,7 @@ export function AuditSection({ sessionId, opportunityId, api, hints }: AuditSect
   );
   let body;
   if (state.status === "loading") {
-    body = <ViewState state="loading" label="Loading the audit" />;
+    body = <ViewState state="loading" label="Loading the audit" variant="rows" count={4} />;
   } else if (state.status === "error") {
     // The detail view already succeeded, so a 404 here means "not audited yet" (Requirement 19.8).
     body =

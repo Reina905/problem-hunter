@@ -42,6 +42,7 @@ describe("makePipelineComposition", () => {
     const composition = compose(exampleEnv());
     expect(Object.keys(composition.useCases).sort()).toEqual([
       "advanceResearchSession",
+      "cancelResearchSession",
       "createResearchSession",
       "failResearchSession",
       "getResearchStatus",

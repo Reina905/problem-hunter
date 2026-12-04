@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   RESEARCH_STAGE_NAMES,
   type ProgressView,
@@ -16,7 +16,7 @@ import { LiveRegion } from "../../components/live-region/LiveRegion";
 import { ViewState } from "../../components/view-state/ViewState";
 import type { ApiClient, ApiResult, ResultsEnvelope } from "../../lib/api-client";
 import type { HintStore } from "../../lib/hint-store";
-import { requestWithSessionIdentity } from "../research-session/session-identity.ts";
+import { pickIdentity, requestWithSessionIdentity } from "../research-session/session-identity.ts";
 import { PreliminaryFindings } from "./PreliminaryFindings";
 import {
   AGENT_DISPLAY_NAMES,
@@ -38,7 +38,7 @@ export interface ProgressExperienceProps {
   readonly sessionId: string;
   /** The state of `useResearchProgress`, held by the session view. */
   readonly progress: ResearchProgress;
-  readonly api: Pick<ApiClient, "getResults">;
+  readonly api: Pick<ApiClient, "getResults"> & Partial<Pick<ApiClient, "cancelResearch">>;
   readonly hints: HintStore;
   readonly signedIn: boolean;
   /**
@@ -147,6 +147,51 @@ function AgentAtWork({
   );
 }
 
+/**
+ * Stops the research after one confirmation. Findings saved before the stop stay available.
+ * The click sends one request; the next status poll shows the stopped state.
+ */
+function StopResearch({ onStop }: { readonly onStop: () => Promise<boolean> }) {
+  const [phase, setPhase] = useState<"idle" | "confirm" | "stopping" | "error">("idle");
+  async function confirm(): Promise<void> {
+    setPhase("stopping");
+    setPhase((await onStop()) ? "stopping" : "error");
+  }
+  if (phase === "idle" || phase === "error") {
+    return (
+      <div className="progress-stop">
+        <button type="button" className="progress-stop-button" onClick={() => setPhase("confirm")}>
+          Stop research
+        </button>
+        {phase === "error" ? (
+          <p role="alert">The research could not be stopped. Try again.</p>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div className="progress-stop" role="group" aria-label="Stop the research">
+      <p>Stop this research? What the agents found so far stays available.</p>
+      <button
+        type="button"
+        className="progress-stop-button"
+        onClick={() => void confirm()}
+        disabled={phase === "stopping"}
+      >
+        {phase === "stopping" ? "Stopping…" : "Yes, stop it"}
+      </button>
+      <button
+        type="button"
+        className="progress-keep-button"
+        onClick={() => setPhase("idle")}
+        disabled={phase === "stopping"}
+      >
+        Keep researching
+      </button>
+    </div>
+  );
+}
+
 function StageList({ stages }: { readonly stages: ProgressView["stages"] }) {
   return (
     <ol className="progress-stages" aria-label="Research stages">
@@ -236,7 +281,7 @@ export function ProgressExperience({
     }
     return (
       <>
-        <ViewState state="loading" label="Loading research progress" />
+        <ViewState state="loading" label="Loading research progress" variant="rows" count={8} />
         {connectionNotice}
       </>
     );
@@ -270,6 +315,17 @@ export function ProgressExperience({
           Agent at work: {AGENT_DISPLAY_NAMES[progress.activeAgentType]}
         </p>
       ) : null}
+      {active && api.cancelResearch !== undefined ? (
+        <StopResearch
+          onStop={async () => {
+            const cancel = api.cancelResearch;
+            if (cancel === undefined) return false;
+            const result = await cancel(sessionId, pickIdentity(sessionId, hints, signedIn));
+            if (result.ok) retry();
+            return result.ok;
+          }}
+        />
+      ) : null}
       <AssemblyLine modules={modules} variant="progress" decorative />
       <StageList stages={stages} />
 
@@ -289,7 +345,11 @@ export function ProgressExperience({
       {progress.status === "failed" ? (
         <section className="progress-failure" aria-label="Research stopped">
           <p>{failureMessage(progress.failureCode ?? view.session.failureCode)}</p>
-          <p>{FINDINGS_REMAIN_MESSAGE}</p>
+          <p>
+            {(progress.failureCode ?? view.session.failureCode) === "cancelled"
+              ? "Findings gathered before you stopped it remain available."
+              : FINDINGS_REMAIN_MESSAGE}
+          </p>
           <p>
             <a href={`/research/${sessionId}`}>View the findings gathered so far</a>
           </p>

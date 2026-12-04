@@ -177,6 +177,8 @@ Deno.test(
       // Application (Spec 06) migrations.
       "20261206000000_application_export_usage.sql",
       "20261206000100_application_library.sql",
+      // Stopping a research: the 'cancelled' failure code.
+      "20261207000000_research_cancelled_failure_code.sql",
     ];
     assert(
       names.length === existing.length && existing.every((n) => names.includes(n)),

@@ -253,7 +253,10 @@ function Dashboard({
 }) {
   const failed = overview.session.status === "failed";
   const banner = failed
-    ? stoppedEarlyBanner(progress === null ? null : failedStageName(progress))
+    ? stoppedEarlyBanner(
+        progress === null ? null : failedStageName(progress),
+        overview.session.failureCode === "cancelled",
+      )
     : null;
 
   if (isActiveStatus(overview.session.status)) {
@@ -337,7 +340,7 @@ export function ResultsDashboard({
   );
 
   if (state.status === "loading") {
-    return <ViewState state="loading" label="Loading results" />;
+    return <ViewState state="loading" label="Loading results" variant="cards" />;
   }
   if (state.status === "error") {
     if (state.error.kind === "not_found" || state.error.kind === "authentication") {

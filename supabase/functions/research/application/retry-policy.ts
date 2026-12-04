@@ -17,7 +17,8 @@ export type StageErrorCode =
   | "STAGE_LIMIT_EXCEEDED"
   | "STAGE_TIMEOUT"
   | "STAGE_INVALID_OUTPUT"
-  | "STAGE_INTERNAL_ERROR";
+  | "STAGE_INTERNAL_ERROR"
+  | "STAGE_CANCELLED";
 
 export interface StageFailureClassification {
   readonly failureCode: FailureCode;
@@ -34,6 +35,8 @@ const ERROR_CODE_BY_FAILURE: Readonly<Record<FailureCode, StageErrorCode>> = {
   timeout: "STAGE_TIMEOUT",
   invalid_output: "STAGE_INVALID_OUTPUT",
   internal_error: "STAGE_INTERNAL_ERROR",
+  // Never produced by a stage failure: a stop comes from the owner, not from classification.
+  cancelled: "STAGE_CANCELLED",
 };
 
 function errorCodeFor(failureCode: FailureCode): StageErrorCode {

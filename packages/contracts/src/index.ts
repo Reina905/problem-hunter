@@ -10,7 +10,13 @@ export { BackendEnvSchema, parseBackendEnv } from "./env.ts";
 export type { BackendEnv } from "./env.ts";
 export { ConfigurationInputSchema, ResearchConfigurationSchema } from "./research-configuration.ts";
 export type { ConfigurationInput, ResearchConfiguration } from "./research-configuration.ts";
-export { FAILURE_CODES, FailureCodeSchema, SessionViewSchema } from "./session-view.ts";
+export {
+  FAILURE_CODES,
+  FailureCodeSchema,
+  ResearchCancelResponseSchema,
+  SessionViewSchema,
+} from "./session-view.ts";
+export type { ResearchCancelResponse } from "./session-view.ts";
 export type { FailureCode, SessionView } from "./session-view.ts";
 export {
   PROVIDER_CREDENTIAL_ENV_FIELDS,

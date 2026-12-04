@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ResearchCreateClientResponse } from "@problem-hunter/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toClientError } from "../../lib/client-error.ts";
@@ -111,6 +111,7 @@ function setup(overrides: {
   announcement?: string;
   retry?: () => void;
   getResults?: ReturnType<typeof vi.fn>;
+  cancelResearch?: ReturnType<typeof vi.fn>;
   onResults?: (response: unknown) => void;
 }) {
   const getResults = overrides.getResults ?? vi.fn().mockResolvedValue(results([]));
@@ -124,7 +125,11 @@ function setup(overrides: {
         overrides.announcement,
         overrides.retry,
       )}
-      api={{ getResults } as never}
+      api={
+        (overrides.cancelResearch === undefined
+          ? { getResults }
+          : { getResults, cancelResearch: overrides.cancelResearch }) as never
+      }
       hints={hints}
       signedIn={false}
       {...(overrides.onResults === undefined ? {} : { onResults: overrides.onResults as never })}
@@ -328,5 +333,37 @@ describe("ProgressExperience", () => {
       const { getResults } = setup({ view: makeView("completed", null) });
       expect(getResults).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("stopping the research", () => {
+  it("asks once, sends one cancel request, and refreshes the status", async () => {
+    const cancelResearch = vi.fn().mockResolvedValue({ ok: true, value: {} });
+    const retry = vi.fn();
+    setup({ view: makeView("pain_discovery", 2), cancelResearch, retry });
+    fireEvent.click(screen.getByRole("button", { name: "Stop research" }));
+    expect(cancelResearch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, stop it" }));
+    await waitFor(() => expect(cancelResearch).toHaveBeenCalledTimes(1));
+    expect(cancelResearch).toHaveBeenCalledWith(SESSION, "anonymous");
+    await waitFor(() => expect(retry).toHaveBeenCalled());
+  });
+
+  it("keeps researching when the visitor changes their mind", () => {
+    const cancelResearch = vi.fn();
+    setup({ view: makeView("pain_discovery", 2), cancelResearch });
+    fireEvent.click(screen.getByRole("button", { name: "Stop research" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep researching" }));
+    expect(cancelResearch).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Stop research" })).toBeTruthy();
+  });
+
+  it("shows no stop button once the research has ended, and names a stop by the owner", () => {
+    setup({
+      view: makeView("failed", 4, { failureCode: "cancelled" }),
+      cancelResearch: vi.fn(),
+    });
+    expect(screen.queryByRole("button", { name: "Stop research" })).toBeNull();
+    expect(screen.getByText("You stopped this research.")).toBeTruthy();
   });
 });

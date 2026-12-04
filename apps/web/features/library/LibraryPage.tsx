@@ -92,7 +92,7 @@ function TabPanel({ tab, api }: { readonly tab: LibraryTab; readonly api: ApiCli
   }, [state]);
 
   if (state.status === "loading") {
-    return <ViewState state="loading" label="Loading your research" />;
+    return <ViewState state="loading" label="Loading your research" variant="cards" />;
   }
   if (state.status === "error") {
     return <ViewState state="error" error={state.error} onRetry={retry} />;

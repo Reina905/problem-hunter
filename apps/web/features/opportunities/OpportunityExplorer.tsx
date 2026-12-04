@@ -43,7 +43,7 @@ function Explorer({ sessionId, api, hints }: Required<OpportunityExplorerProps>)
   );
 
   if (state.status === "loading") {
-    return <ViewState state="loading" label="Loading opportunities" />;
+    return <ViewState state="loading" label="Loading opportunities" variant="cards" />;
   }
   if (state.status === "error") {
     return <ViewState state="error" error={state.error} onRetry={retry} />;

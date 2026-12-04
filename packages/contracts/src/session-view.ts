@@ -10,6 +10,8 @@ export const FAILURE_CODES = [
   "timeout",
   "limit_exceeded",
   "internal_error",
+  /** The owner stopped the research before it finished. */
+  "cancelled",
 ] as const;
 
 export const FailureCodeSchema = z.enum(FAILURE_CODES);
@@ -32,3 +34,10 @@ export const SessionViewSchema = z.strictObject({
 });
 
 export type SessionView = z.infer<typeof SessionViewSchema>;
+
+/** Response of `research-cancel`: the session after the stop, and whether this call stopped it. */
+export const ResearchCancelResponseSchema = z.object({
+  session: SessionViewSchema,
+  outcome: z.enum(["cancelled", "already_terminal"]),
+});
+export type ResearchCancelResponse = z.infer<typeof ResearchCancelResponseSchema>;

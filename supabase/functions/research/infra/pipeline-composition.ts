@@ -40,6 +40,7 @@ import {
 import { type ResearchCoreSettings, toResearchCoreSettings } from "../application/settings.ts";
 import { makeAdvanceResearchSession } from "../application/use-cases/advance-research-session.ts";
 import { makeCreateResearchSession } from "../application/use-cases/create-research-session.ts";
+import { makeCancelResearchSession } from "../application/use-cases/cancel-research-session.ts";
 import { makeFailResearchSession } from "../application/use-cases/fail-research-session.ts";
 import { makeGetResearchStatus } from "../application/use-cases/get-research-status.ts";
 import {
@@ -108,6 +109,7 @@ export interface PipelineUseCases {
   readonly saveResearchSession: ReturnType<typeof makeSaveResearchSession>;
   readonly advanceResearchSession: ReturnType<typeof makeAdvanceResearchSession>;
   readonly failResearchSession: ReturnType<typeof makeFailResearchSession>;
+  readonly cancelResearchSession: ReturnType<typeof makeCancelResearchSession>;
 }
 
 export interface PipelineComposition {
@@ -258,7 +260,7 @@ export function makePipelineComposition(
     log,
   });
 
-  const useCases: PipelineUseCases = {
+  const baseUseCases = {
     createResearchSession: makeCreateResearchSession({
       repo: sessions,
       anonymousRepo,
@@ -283,6 +285,13 @@ export function makePipelineComposition(
     }),
     advanceResearchSession: makeAdvanceResearchSession({ repo: sessions, scheduler, clock }),
     failResearchSession: makeFailResearchSession({ repo: sessions, clock }),
+  };
+  const useCases: PipelineUseCases = {
+    ...baseUseCases,
+    cancelResearchSession: makeCancelResearchSession({
+      getResearchStatus: baseUseCases.getResearchStatus,
+      failResearchSession: baseUseCases.failResearchSession,
+    }),
   };
 
   /**

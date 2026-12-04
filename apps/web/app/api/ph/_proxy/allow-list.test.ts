@@ -7,8 +7,8 @@ import {
 } from "./allow-list.ts";
 
 describe("allow-list", () => {
-  it("has exactly 15 frozen entries", () => {
-    expect(PROXY_ROUTE_NAMES).toHaveLength(15);
+  it("has exactly 16 frozen entries", () => {
+    expect(PROXY_ROUTE_NAMES).toHaveLength(16);
     expect(Object.keys(PROXY_ALLOW_LIST).sort()).toEqual([...PROXY_ROUTE_NAMES].sort());
     expect(Object.isFrozen(PROXY_ALLOW_LIST)).toBe(true);
     for (const spec of Object.values(PROXY_ALLOW_LIST)) {

@@ -7,6 +7,7 @@ import {
   OpportunityListSchema,
   PainPointDetailSchema,
   PainPointListSchema,
+  ResearchCancelResponseSchema,
   ResearchCreateClientResponseSchema,
   ResearchSaveResponseSchema,
   ResultsEnvelopeSchema,
@@ -23,6 +24,7 @@ import {
   type PainPointDetail,
   type PainPointList,
   type PublicWebEnvResult,
+  type ResearchCancelResponse,
   type ResearchCreateClientResponse,
   type ResearchSaveResponse,
   type ResultsOverview,
@@ -125,6 +127,8 @@ export interface ApiClient {
     signal?: AbortSignal,
   ): Promise<ApiResult<ResultsEnvelope<ResultsData[R]>>>;
   saveResearch(sessionId: string, signal?: AbortSignal): Promise<ApiResult<ResearchSaveResponse>>;
+  /** Stops a running research. Send only from a click handler; never retried. */
+  cancelResearch(sessionId: string, identity: Identity): Promise<ApiResult<ResearchCancelResponse>>;
   listLibrary(params: LibraryParams, signal?: AbortSignal): Promise<ApiResult<LibraryPage>>;
   getSpecification(
     sessionId: string,
@@ -391,6 +395,20 @@ export function makeApiClient(deps: ApiClientDeps): ApiClient {
       );
     },
 
+    cancelResearch(sessionId, identity) {
+      const invalid = requireUuids<ResearchCancelResponse>(sessionId);
+      if (invalid !== null) return Promise.resolve(invalid);
+      return run(
+        {
+          route: "research-cancel",
+          method: "POST",
+          body: { sessionId },
+          identity,
+          bearer: identity === "user",
+        },
+        (response) => parseJson(response, ResearchCancelResponseSchema),
+      );
+    },
     getResults(route, params, identity, signal) {
       const schema = RESULTS_SCHEMAS[route] as ParsedBody<
         ResultsEnvelope<ResultsData[typeof route]>

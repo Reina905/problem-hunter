@@ -20,6 +20,7 @@ import {
 import { InMemoryStageScheduler } from "./in-memory-stage-scheduler.ts";
 import { SequentialIdGenerator } from "./sequential-id-generator.ts";
 import { StubCredentialHasher } from "./stub-credential-hasher.ts";
+import { makeCancelResearchSession } from "../application/use-cases/cancel-research-session.ts";
 
 /** Reference values: TTL 86400 s, active caps 1 anonymous / 3 user, scope limits 40/24/20/16/3. */
 export const DEFAULT_TEST_SETTINGS: ResearchCoreSettings = Object.freeze({
@@ -105,6 +106,10 @@ export function makeTestHarness(options: TestHarnessOptions = {}) {
   const saveResearchSession = makeSaveResearchSession({ repo, anonymousRepo, hasher, clock });
   const advanceResearchSession = makeAdvanceResearchSession({ repo, scheduler, clock });
   const failResearchSession = makeFailResearchSession({ repo, clock });
+  const cancelResearchSession = makeCancelResearchSession({
+    getResearchStatus,
+    failResearchSession,
+  });
 
   const userPrincipal = (userId = "user-1"): Principal => ({ kind: "user", userId });
   const anonymousPrincipal = (anonymousCredential?: string): Principal =>
@@ -176,6 +181,7 @@ export function makeTestHarness(options: TestHarnessOptions = {}) {
     saveResearchSession,
     advanceResearchSession,
     failResearchSession,
+    cancelResearchSession,
     // Helpers.
     userPrincipal,
     anonymousPrincipal,

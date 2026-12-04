@@ -89,6 +89,7 @@ export const FAILURE_MESSAGES: Readonly<Record<FailureCodeName, string>> = {
   timeout: "A research step took too long, so the research stopped.",
   limit_exceeded: "A usage limit was reached, so the research stopped.",
   internal_error: "Something went wrong on our side, so the research stopped.",
+  cancelled: "You stopped this research.",
 };
 
 export const FAILURE_FALLBACK_MESSAGE = "The research stopped before it finished.";

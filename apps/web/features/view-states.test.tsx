@@ -536,6 +536,11 @@ describe.each(CASES.map((view) => [view.name, view] as const))("%s view states",
     const mounted = view.mount(never);
     const status = await screen.findByRole("status", { name: view.loadingLabel });
     expect(status.getAttribute("aria-busy")).toBe("true");
+    // A skeleton reserves the layout; its shapes are hidden from assistive technology.
+    const skeleton = status.querySelector(".skeleton");
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.getAttribute("aria-hidden")).toBe("true");
+    expect(status.textContent).toContain(view.loadingLabel);
     expect(screen.queryByRole("alert")).toBeNull();
     await waitFor(() => expect(mounted.calls()).toBe(1));
   });
@@ -694,6 +699,8 @@ describe("Progress_Experience view states", () => {
     expect(
       screen.getByRole("status", { name: "Loading research progress" }).getAttribute("aria-busy"),
     ).toBe("true");
+    // Eight skeleton rows, one per research stage.
+    expect(document.querySelectorAll(".skeleton-rows .skeleton-row")).toHaveLength(8);
   });
 
   it("success: shows the eight stages and the source counts", () => {

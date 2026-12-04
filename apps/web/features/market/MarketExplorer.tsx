@@ -180,7 +180,7 @@ function MarketContent({
   );
 
   if (state.status === "loading") {
-    return <ViewState state="loading" label="Loading market intelligence" />;
+    return <ViewState state="loading" label="Loading market intelligence" variant="cards" />;
   }
   if (state.status === "error") {
     return <ViewState state="error" error={state.error} onRetry={retry} />;

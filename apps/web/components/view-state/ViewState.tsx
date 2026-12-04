@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ClientError } from "../../lib/client-error";
+import { Skeleton, type SkeletonVariant } from "./Skeleton";
 
 export interface ViewStateAction {
   readonly label: string;
@@ -13,6 +14,9 @@ export type ViewStateProps =
       readonly label: string;
       /** Skeleton that reserves the space of the expected content. */
       readonly skeleton?: ReactNode;
+      /** Shape of the default skeleton when `skeleton` is not given. Defaults to `page`. */
+      readonly variant?: SkeletonVariant;
+      readonly count?: number;
     }
   | {
       readonly state: "empty";
@@ -62,7 +66,12 @@ export function ViewState(props: ViewStateProps) {
           aria-label={props.label}
           className="view-state view-state-loading"
         >
-          {props.skeleton}
+          {props.skeleton ?? (
+            <Skeleton
+              variant={props.variant ?? "page"}
+              {...(props.count === undefined ? {} : { count: props.count })}
+            />
+          )}
           <span className="visually-hidden">{props.label}</span>
         </div>
       );

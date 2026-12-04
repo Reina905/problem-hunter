@@ -6,6 +6,7 @@
 export const PROXY_ROUTE_NAMES = [
   "research-create",
   "research-status",
+  "research-cancel",
   "research-results",
   "pain-points",
   "pain-point-detail",
@@ -86,6 +87,8 @@ export const PROXY_ALLOW_LIST: Readonly<Record<ProxyRouteName, ProxyRouteSpec>> 
   evidence: getRoute(["sessionId", "claimId", "painPointId", "opportunityId", "limit", "cursor"]),
   "opportunity-audit": getRoute(["sessionId", "opportunityId"]),
   "research-save": postRoute(DEFAULT_MAX_BODY_BYTES, "both", "json"),
+  // Stops a running research. The session id travels in the JSON body.
+  "research-cancel": postRoute(DEFAULT_MAX_BODY_BYTES, "selector", "json"),
   "research-library": getRoute(["limit", "cursor", "saved"]),
   // Returns JSON or a `text/markdown` download, so it gets the download timeout.
   "generate-specification": postRoute(DEFAULT_MAX_BODY_BYTES, "selector", "download"),

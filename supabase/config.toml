@@ -90,6 +90,9 @@ verify_jwt = false
 # return 404). verify_jwt is false for the same reason.
 [functions.research-status]
 verify_jwt = false
+# Same model as research-status: the handler verifies the owner before stopping the research.
+[functions.research-cancel]
+verify_jwt = false
 
 # Internal route called by pg_cron. Authorized only by the shared secret
 # PIPELINE_WORKER_SECRET compared in constant time by the handler. It must not

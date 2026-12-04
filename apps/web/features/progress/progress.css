@@ -253,6 +253,58 @@
   }
 }
 
+/* ---------- Stop the research ---------- */
+.progress-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.progress-stop p {
+  flex: 1 1 280px;
+  color: var(--color-ink-muted);
+}
+
+.progress-stop p[role="alert"] {
+  color: var(--color-danger);
+}
+
+.progress-stop-button,
+.progress-keep-button {
+  min-height: var(--touch-target);
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  transition:
+    background-color var(--duration-color) var(--ease-color),
+    border-color var(--duration-color) var(--ease-color);
+}
+
+.progress-stop-button {
+  border: 1px solid var(--color-danger);
+  background: var(--color-surface);
+  color: var(--color-danger);
+}
+
+.progress-stop-button:hover:not(:disabled) {
+  background: var(--color-danger-tint);
+}
+
+.progress-keep-button {
+  border: 1px solid var(--color-border-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.progress-stop-button:disabled,
+.progress-keep-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 /* ---------- Stage list ---------- */
 .progress-stages {
   display: grid;
