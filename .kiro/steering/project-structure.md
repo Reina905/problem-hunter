@@ -140,7 +140,7 @@ Public API operations are exposed as Edge Functions under `/functions/v1/`, one 
 
 - Research: `research-create`, `research-status`, `research-cancel`, `research-worker` (called only by `pg_cron`).
 - Results: `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, `opportunity-audit`.
-- Application: `research-save`, `research-library`, `generate-specification`, `export-kiro-spec`.
+- Application: `research-save`, `research-delete`, `research-library`, `generate-specification`, `export-kiro-spec`.
 - Server-side administration: `cache-stats`, `cache-invalidate`.
 - Operations: `health`.
 

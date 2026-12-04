@@ -9,6 +9,7 @@ import {
   PainPointListSchema,
   ResearchCancelResponseSchema,
   ResearchCreateClientResponseSchema,
+  ResearchDeleteResponseSchema,
   ResearchSaveResponseSchema,
   ResultsEnvelopeSchema,
   ResultsOverviewSchema,
@@ -26,6 +27,7 @@ import {
   type PublicWebEnvResult,
   type ResearchCancelResponse,
   type ResearchCreateClientResponse,
+  type ResearchDeleteResponse,
   type ResearchSaveResponse,
   type ResultsOverview,
   type SessionStatus,
@@ -129,6 +131,11 @@ export interface ApiClient {
   saveResearch(sessionId: string, signal?: AbortSignal): Promise<ApiResult<ResearchSaveResponse>>;
   /** Stops a running research. Send only from a click handler; never retried. */
   cancelResearch(sessionId: string, identity: Identity): Promise<ApiResult<ResearchCancelResponse>>;
+  /**
+   * Permanently deletes one finished research of the signed-in user. Registered users only
+   * (carries the token); send only from a click handler after confirmation; never retried.
+   */
+  deleteResearch(sessionId: string): Promise<ApiResult<ResearchDeleteResponse>>;
   listLibrary(params: LibraryParams, signal?: AbortSignal): Promise<ApiResult<LibraryPage>>;
   getSpecification(
     sessionId: string,
@@ -407,6 +414,20 @@ export function makeApiClient(deps: ApiClientDeps): ApiClient {
           bearer: identity === "user",
         },
         (response) => parseJson(response, ResearchCancelResponseSchema),
+      );
+    },
+    deleteResearch(sessionId) {
+      const invalid = requireUuids<ResearchDeleteResponse>(sessionId);
+      if (invalid !== null) return Promise.resolve(invalid);
+      return run(
+        {
+          route: "research-delete",
+          method: "POST",
+          body: { sessionId },
+          identity: "user",
+          bearer: true,
+        },
+        (response) => parseJson(response, ResearchDeleteResponseSchema),
       );
     },
     getResults(route, params, identity, signal) {

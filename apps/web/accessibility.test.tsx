@@ -135,7 +135,7 @@ describe("Discover_Form", () => {
       />,
     );
     fireEvent.change(screen.getByRole("combobox", { name: "Region" }), {
-      target: { value: "Chile" },
+      target: { value: "Latin America" },
     });
     fireEvent.change(screen.getByRole("textbox", { name: "Audience" }), {
       target: { value: "Nurses" },

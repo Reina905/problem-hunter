@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { LibraryPage as LibraryPageData, SessionView } from "@problem-hunter/contracts";
+import { ConfirmDialog } from "../../components/dialog/ConfirmDialog";
 import { PageHeading } from "../../components/shell/PageHeading";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
@@ -11,7 +12,7 @@ import type { ApiClient } from "../../lib/api-client";
 import type { ClientError } from "../../lib/client-error";
 import type { HintStore } from "../../lib/hint-store";
 import { useAuth } from "../auth/AuthProvider";
-import { STAGE_LABELS } from "../progress/progress-model";
+import { isTerminalStatus, STAGE_LABELS } from "../progress/progress-model";
 import "./library.css";
 
 export const LIBRARY_PAGE_SIZE = 12;
@@ -34,7 +35,17 @@ function formatDate(iso: string): string {
   return iso.slice(0, 10);
 }
 
-function LibraryEntry({ session }: { readonly session: SessionView }) {
+export const DELETE_TITLE = "Delete this research?";
+export const deleteMessage = (audience: string): string =>
+  `"${audience}" and everything it found (problems, opportunities, evidence, and sources) will be deleted permanently. This cannot be undone. Files you already downloaded are not affected.`;
+
+function LibraryEntry({
+  session,
+  onDelete,
+}: {
+  readonly session: SessionView;
+  readonly onDelete: (session: SessionView) => void;
+}) {
   const { audience, region, industry, languages } = session.configuration;
   return (
     <li className="library-entry">
@@ -61,6 +72,17 @@ function LibraryEntry({ session }: { readonly session: SessionView }) {
           <time dateTime={session.createdAt}>{formatDate(session.createdAt)}</time>
         </dd>
       </dl>
+      {/* A running research cannot be deleted; the backend refuses it too. */}
+      {isTerminalStatus(session.status) ? (
+        <button
+          type="button"
+          className="library-delete"
+          aria-label={`Delete research: ${audience}`}
+          onClick={() => onDelete(session)}
+        >
+          Delete
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -84,6 +106,26 @@ function TabPanel({ tab, api }: { readonly tab: LibraryTab; readonly api: ApiCli
   );
   const [more, setMore] = useState<MoreState | null>(null);
   const loadingMore = useRef(false);
+  /** Ids deleted on this page, hidden without reloading the list. */
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
+  const [pendingDelete, setPendingDelete] = useState<SessionView | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function confirmDelete(): Promise<void> {
+    if (pendingDelete === null || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await api.deleteResearch(pendingDelete.id);
+    setDeleting(false);
+    if (!result.ok) {
+      setDeleteError(result.error.message);
+      return;
+    }
+    const id = pendingDelete.id;
+    setDeleted((current) => new Set([...current, id]));
+    setPendingDelete(null);
+  }
 
   // A new first page (tab change or retry) discards the appended pages.
   useEffect(() => {
@@ -112,7 +154,9 @@ function TabPanel({ tab, api }: { readonly tab: LibraryTab; readonly api: ApiCli
     );
   }
 
-  const items = [...state.data.items, ...(more?.items ?? [])];
+  const items = [...state.data.items, ...(more?.items ?? [])].filter(
+    (session) => !deleted.has(session.id),
+  );
   const nextCursor = more !== null ? more.nextCursor : state.data.nextCursor;
 
   function loadMore(): void {
@@ -152,11 +196,40 @@ function TabPanel({ tab, api }: { readonly tab: LibraryTab; readonly api: ApiCli
 
   return (
     <>
-      <ul className="library-list">
-        {items.map((session) => (
-          <LibraryEntry key={session.id} session={session} />
-        ))}
-      </ul>
+      {items.length === 0 ? (
+        <ViewState
+          state="empty"
+          title={tab === "saved" ? "No saved research left" : "No research left"}
+          explanation="The research you deleted is gone. Start a new one at any time."
+          next={{ label: "Discover a problem", href: "/discover" }}
+        />
+      ) : (
+        <ul className="library-list">
+          {items.map((session) => (
+            <LibraryEntry
+              key={session.id}
+              session={session}
+              onDelete={(target) => {
+                setDeleteError(null);
+                setPendingDelete(target);
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={DELETE_TITLE}
+        message={pendingDelete === null ? "" : deleteMessage(pendingDelete.configuration.audience)}
+        confirmLabel="Delete permanently"
+        busyLabel="Deleting…"
+        cancelLabel="Keep it"
+        destructive
+        busy={deleting}
+        error={deleteError}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
       {more?.error != null ? <p role="alert">{more.error.message}</p> : null}
       {nextCursor !== null ? (
         <button type="button" onClick={loadMore} disabled={more?.loading === true}>
@@ -167,7 +240,10 @@ function TabPanel({ tab, api }: { readonly tab: LibraryTab; readonly api: ApiCli
   );
 }
 
-/** The Personal Library (Requirement 24.10 to 24.13). Read-only: no rename and no delete. */
+/**
+ * The Personal Library (Requirement 24.10 to 24.13). No rename. A finished research can be
+ * deleted permanently after one confirmation.
+ */
 export function LibraryPage({ api, hints }: LibraryPageProps) {
   const services = useAppServices({ api, hints });
   const { status, signedIn, openAuthModal } = useAuth();

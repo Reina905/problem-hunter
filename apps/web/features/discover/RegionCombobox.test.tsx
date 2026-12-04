@@ -65,8 +65,11 @@ describe("RegionCombobox", () => {
 
   it("filters without case or diacritics and announces the match count", () => {
     render(<Harness />);
-    fireEvent.change(input(), { target: { value: "MEXI" } });
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toContain("México");
+    fireEvent.change(input(), { target: { value: "AMÉRICA" } });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Latin America",
+      "North America",
+    ]);
     expect(screen.getByText(/regions? available/)).toBeTruthy();
   });
 
@@ -74,10 +77,10 @@ describe("RegionCombobox", () => {
     render(<Harness />);
     const box = input();
     expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
-    fireEvent.change(box, { target: { value: "chil" } });
+    fireEvent.change(box, { target: { value: "lat" } });
     fireEvent.keyDown(box, { key: "ArrowDown" });
     expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(false);
-    expect(box.value).toBe("Chile");
+    expect(box.value).toBe("Latin America");
     expect(box.getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -85,22 +88,22 @@ describe("RegionCombobox", () => {
     render(<Harness />);
     const box = input();
     box.focus();
-    fireEvent.change(box, { target: { value: "chi" } });
+    fireEvent.change(box, { target: { value: "eur" } });
     expect(box.getAttribute("aria-expanded")).toBe("true");
     fireEvent.keyDown(box, { key: "Escape" });
     expect(box.getAttribute("aria-expanded")).toBe("false");
-    expect(box.value).toBe("chi");
+    expect(box.value).toBe("eur");
     expect(document.activeElement).toBe(box);
   });
 
   it("closes on Tab without choosing the highlighted option", () => {
     render(<Harness />);
     const box = input();
-    fireEvent.change(box, { target: { value: "chi" } });
+    fireEvent.change(box, { target: { value: "eur" } });
     fireEvent.keyDown(box, { key: "ArrowDown" });
     fireEvent.keyDown(box, { key: "Tab" });
     expect(box.getAttribute("aria-expanded")).toBe("false");
-    expect(box.value).toBe("chi");
+    expect(box.value).toBe("eur");
   });
 
   it("keeps free text and shows the no-match status", () => {

@@ -56,6 +56,15 @@ export const ResearchSaveResponseSchema = z.strictObject({
 });
 export type ResearchSaveResponse = z.infer<typeof ResearchSaveResponseSchema>;
 
+export const ResearchDeleteRequestSchema = z.strictObject({ sessionId: id });
+export type ResearchDeleteRequest = z.infer<typeof ResearchDeleteRequestSchema>;
+
+export const ResearchDeleteResponseSchema = z.strictObject({
+  deleted: z.literal(true),
+  sessionId: id,
+});
+export type ResearchDeleteResponse = z.infer<typeof ResearchDeleteResponseSchema>;
+
 export const LIBRARY_PAGE_ITEMS_MAX = 50;
 export const LibraryPageSchema = z.strictObject({
   items: z.array(SessionViewSchema).max(LIBRARY_PAGE_ITEMS_MAX),

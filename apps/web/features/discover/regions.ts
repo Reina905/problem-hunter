@@ -2,7 +2,7 @@
 export interface RegionOption {
   readonly id: string;
   readonly label: string;
-  readonly group: "world-region" | "country";
+  readonly group: "world-region";
 }
 
 function slug(label: string): string {
@@ -29,59 +29,23 @@ const WORLD_REGIONS: readonly string[] = [
   "Oceania",
 ];
 
-/** Countries in alphabetical order by display name. */
-const COUNTRIES: readonly string[] = [
-  "Argentina",
-  "Australia",
-  "Austria",
-  "Bangladesh",
-  "Belgium",
-  "Brazil",
-  "Canada",
-  "Chile",
-  "China",
-  "Colombia",
-  "Denmark",
-  "Egypt",
-  "Finland",
-  "France",
-  "Germany",
-  "Ghana",
-  "Greece",
-  "India",
-  "Indonesia",
-  "Ireland",
-  "Israel",
-  "Italy",
-  "Japan",
-  "Kenya",
-  "Malaysia",
-  "México",
-  "Netherlands",
-  "New Zealand",
-  "Nigeria",
-  "Norway",
-  "Pakistan",
-  "Peru",
-  "Philippines",
-  "Poland",
-  "Portugal",
-  "Saudi Arabia",
-  "Singapore",
-  "South Africa",
-  "South Korea",
-  "Spain",
-  "Sweden",
-  "Switzerland",
-  "Thailand",
-  "Turkey",
-  "United Arab Emirates",
-  "United Kingdom",
-  "United States",
-  "Vietnam",
-];
+/**
+ * Research runs by world region only, so the list offers no countries and the form accepts
+ * only a listed region.
+ */
+export const REGION_LIST: readonly RegionOption[] = build(WORLD_REGIONS, "world-region");
 
-export const REGION_LIST: readonly RegionOption[] = [
-  ...build(WORLD_REGIONS, "world-region"),
-  ...build(COUNTRIES, "country"),
-];
+/** The listed region whose label matches `text` (case, accents, and spacing ignored), if any. */
+export function findListedRegion(text: string): RegionOption | undefined {
+  const key = regionKey(text);
+  return REGION_LIST.find((option) => regionKey(option.label) === key);
+}
+
+function regionKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}

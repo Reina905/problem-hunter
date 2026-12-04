@@ -119,7 +119,7 @@ The project is developed through six focused specifications, all implemented. Ea
 - Save and build actions: save (register or download the opportunity file) and "Create with Kiro" (ZIP download).
 - Kiro Spec Export: export an opportunity as `.kiro/specs/<slug>/` (requirements.md, design.md, tasks.md) with evidence references preserved.
 - Export functionality (visitors and registered users). This spec owns the export usage limits.
-- Edge Function routes `research-save`, `research-library`, `generate-specification`, and `export-kiro-spec`.
+- Edge Function routes `research-save`, `research-delete`, `research-library`, `generate-specification`, and `export-kiro-spec`.
 - Optional authentication experience.
 - Personal Research Library (reads the `research-library` route).
 

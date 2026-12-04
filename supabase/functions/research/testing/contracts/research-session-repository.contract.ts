@@ -207,6 +207,45 @@ export function runResearchSessionRepositoryContractSuite(
       });
     });
 
+    describe("deleteTerminalForUser", () => {
+      async function finish(id: string, status: "completed" | "failed"): Promise<void> {
+        await repository.conditionalUpdateStatus(
+          id,
+          "pending",
+          status === "completed"
+            ? { status, failure: null }
+            : { status, failure: { code: "internal_error", failedAtStatus: "pending" } },
+          later,
+        );
+      }
+      it.each(["completed", "failed"] as const)(
+        "deletes the owner's %s session",
+        async (status) => {
+          await repository.insertIfUnderActiveCap(build("s1", alice), 3);
+          await finish("s1", status);
+          expect(await repository.deleteTerminalForUser("s1", "user-alice")).toBe("deleted");
+          expect(await repository.findById("s1")).toBeNull();
+        },
+      );
+      it("refuses a running session and keeps it", async () => {
+        await repository.insertIfUnderActiveCap(build("s1", alice), 3);
+        expect(await repository.deleteTerminalForUser("s1", "user-alice")).toBe("active");
+        expect(await repository.findById("s1")).not.toBeNull();
+      });
+      it("answers not_found for another user's session and keeps it", async () => {
+        await repository.insertIfUnderActiveCap(build("s1", alice), 3);
+        await finish("s1", "completed");
+        expect(await repository.deleteTerminalForUser("s1", "user-bob")).toBe("not_found");
+        expect(await repository.findById("s1")).not.toBeNull();
+      });
+      it("answers not_found for an anonymous session and for an unknown id", async () => {
+        await repository.insertIfUnderActiveCap(build("v1", visitor), 3);
+        await finish("v1", "completed");
+        expect(await repository.deleteTerminalForUser("v1", "anon-1")).toBe("not_found");
+        expect(await repository.findById("v1")).not.toBeNull();
+        expect(await repository.deleteTerminalForUser("missing", "user-alice")).toBe("not_found");
+      });
+    });
     describe("concurrent Conditional_Operations", () => {
       const concurrent = 8;
 

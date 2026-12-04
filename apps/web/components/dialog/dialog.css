@@ -104,3 +104,39 @@
     animation: none;
   }
 }
+.confirm-dialog p {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+.confirm-dialog p[role="alert"] {
+  color: var(--color-danger);
+}
+.confirm-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.confirm-dialog-actions button {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-tint);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.confirm-dialog-actions .confirm-dialog-primary {
+  background: var(--gradient-hero);
+  color: var(--color-vivid-ink);
+}
+.confirm-dialog-actions .confirm-dialog-danger {
+  background: var(--color-danger);
+  color: var(--color-surface);
+}
+.confirm-dialog-actions button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}

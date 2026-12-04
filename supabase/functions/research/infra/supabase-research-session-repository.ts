@@ -3,6 +3,7 @@ import type { SessionStatus } from "@problem-hunter/contracts";
 import { z } from "zod";
 import type {
   ConditionalResult,
+  DeleteSessionOutcome,
   ResearchSessionRepository,
 } from "../application/ports/research-session-repository.ts";
 import { FAILURE_CODES, type FailureRecord } from "../domain/failure.ts";
@@ -37,6 +38,7 @@ const ConditionalPayloadSchema = z.object({
   session: SessionRowSchema.nullable(),
 });
 
+const DeleteOutcomeSchema = z.enum(["deleted", "not_found", "active"]);
 function ownerArgs(owner: Owner): { kind: string; id: string } {
   return owner.kind === "user"
     ? { kind: "user", id: owner.userId }
@@ -188,6 +190,16 @@ export class SupabaseResearchSessionRepository implements ResearchSessionReposit
       p_now: now.toISOString(),
     });
     return parseNullableRow("set_session_saved", data);
+  }
+  async deleteTerminalForUser(id: string, userId: string): Promise<DeleteSessionOutcome> {
+    const data = await callRpc(this.#client, "delete_user_research_session", {
+      p_user_id: userId,
+      p_session_id: id,
+    });
+    const parsed = DeleteOutcomeSchema.safeParse(data);
+    // Issues are dropped on purpose: they could echo response contents.
+    if (!parsed.success) throw new DatabaseError("delete_user_research_session", null);
+    return parsed.data;
   }
 }
 

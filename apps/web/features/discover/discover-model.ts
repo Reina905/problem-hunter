@@ -3,6 +3,7 @@ import type { ApiClient, Identity } from "../../lib/api-client.ts";
 import type { HintStore } from "../../lib/hint-store.ts";
 import { OWNERSHIP_KEY, isOwnershipHint } from "../../lib/hint-store.ts";
 import { DISCOVER_LANGUAGES } from "./languages.ts";
+import { findListedRegion } from "./regions.ts";
 
 export type DiscoverField = "region" | "audience" | "languages" | "industry";
 
@@ -32,7 +33,7 @@ export const DISCOVER_EXAMPLE = {
 
 /** Field_Placeholder texts, shown while a field is empty (Requirement 40.12). */
 export const DISCOVER_PLACEHOLDERS: Readonly<Record<DiscoverField, string>> = {
-  region: "Type or choose a region or country",
+  region: "Choose a region",
   audience: "Describe who you want to research",
   languages: "Choose one to five languages",
   industry: "Optional, for example creative services",
@@ -49,6 +50,7 @@ export const RULE_MESSAGES: Readonly<Record<string, string>> = {
   invalid_language_code: "Choose languages from the list.",
   too_few_languages: "Choose at least one language.",
   too_many_languages: "Choose at most five languages.",
+  unlisted_region: "Choose a region from the list.",
 };
 
 export const FALLBACK_RULE_MESSAGE = RULE_MESSAGES.invalid_type as string;
@@ -76,22 +78,32 @@ function isField(value: unknown): value is DiscoverField {
  */
 export function validateDiscoverValues(values: DiscoverValues): ValidationResult {
   const industry = values.industry.trim() === "" ? undefined : values.industry;
+  // Research runs by world region only: a typed value must name a listed region, and the
+  // listed label is what is sent.
+  const listed = findListedRegion(values.region);
   const parsed = ResearchConfigurationSchema.safeParse({
     audience: values.audience,
-    region: values.region,
+    region: listed?.label ?? values.region,
     ...(industry !== undefined ? { industry } : {}),
     languages: [...values.languages],
   });
-  if (parsed.success) {
+  const regionMessage =
+    listed === undefined && values.region.trim().length >= 2
+      ? RULE_MESSAGES.unlisted_region
+      : undefined;
+  if (parsed.success && regionMessage === undefined) {
     // The normalized value holds only audience, region, industry (when present), and languages.
     return { ok: true, configuration: parsed.data };
   }
   const messages: FieldMessages = {};
-  for (const issue of parsed.error.issues) {
+  const issues = parsed.success ? [] : parsed.error.issues;
+  for (const issue of issues) {
     const field = issue.path[0];
     if (!isField(field) || messages[field] !== undefined) continue;
     messages[field] = RULE_MESSAGES[issue.message] ?? FALLBACK_RULE_MESSAGE;
   }
+  // A schema rule (too long, forbidden character) explains the region better than the list.
+  if (regionMessage !== undefined && messages.region === undefined) messages.region = regionMessage;
   const first = FIELD_ORDER.find((field) => messages[field] !== undefined);
   if (first === undefined) {
     // A failure without a field (for example an unexpected shape) is attributed to Audience.

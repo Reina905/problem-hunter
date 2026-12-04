@@ -238,11 +238,14 @@ All set `verify_jwt = false` in `supabase/config.toml`. Each handler authenticat
 | `evidence`               | GET `?sessionId=` + one filter, `limit`, `cursor` | visitor or user | owner                                                      |
 | `opportunity-audit`      | GET `?sessionId=&opportunityId=`                  | visitor or user | owner                                                      |
 | `research-save`          | POST `{sessionId}`                                | registered user | token, plus the anonymous credential as proof of ownership |
+| `research-delete`        | POST `{sessionId}`                                | registered user | token, owner, session `completed` or `failed`              |
 | `research-library`       | GET `limit`, `cursor`, `saved`                    | registered user | token                                                      |
 | `generate-specification` | POST `{sessionId, opportunityId, format}`         | owner           | owner, session `completed`                                 |
 | `export-kiro-spec`       | POST `{sessionId, opportunityId}`                 | owner           | owner, session `completed`, export limit                   |
 
-The browser never calls these directly. It calls the same-origin proxy at `/api/ph/<route>`, which forwards only the 15 allow-listed routes (everything above except `health`, `research-worker`, `cache-stats`, and `cache-invalidate`) and one local action, `credential-clear`.
+`research-delete` removes a research and everything collected for it permanently. It works only on finished research (`completed` or `failed`), answers `409 RESEARCH_NOT_COMPLETE` while the research is running, and answers the same `404` for a missing or foreign session. Export usage records are kept, so deleting research does not reset the export limit.
+
+The browser never calls these directly. It calls the same-origin proxy at `/api/ph/<route>`, which forwards only the 16 allow-listed routes (everything above except `health`, `research-worker`, `cache-stats`, and `cache-invalidate`) and one local action, `credential-clear`.
 
 ---
 

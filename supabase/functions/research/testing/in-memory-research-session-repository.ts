@@ -1,10 +1,11 @@
 import type { SessionStatus } from "@problem-hunter/contracts";
 import type {
   ConditionalResult,
+  DeleteSessionOutcome,
   ResearchSessionRepository,
 } from "../application/ports/research-session-repository.ts";
 import type { FailureRecord } from "../domain/failure.ts";
-import { isActiveStatus } from "../domain/lifecycle.ts";
+import { isActiveStatus, isTerminalStatus } from "../domain/lifecycle.ts";
 import { type Owner, sameOwner } from "../domain/owner.ts";
 import { assertFailureInvariant, type ResearchSession } from "../domain/research-session.ts";
 
@@ -14,7 +15,8 @@ export type RepositoryOperationName =
   | "countActiveForOwner"
   | "conditionalUpdateStatus"
   | "conditionalChangeOwner"
-  | "setSaved";
+  | "setSaved"
+  | "deleteTerminalForUser";
 
 /**
  * Failure injection points. `before` runs strictly before an operation's read
@@ -152,6 +154,24 @@ export class InMemoryResearchSessionRepository implements ResearchSessionReposit
 
     await this.#hooks.after("setSaved");
     return result;
+  }
+
+  async deleteTerminalForUser(id: string, userId: string): Promise<DeleteSessionOutcome> {
+    this.#hooks.before("deleteTerminalForUser");
+    // --- synchronous check-and-delete ---
+    const current = this.#sessions.get(id) ?? null;
+    let outcome: DeleteSessionOutcome = "not_found";
+    if (current !== null && current.owner.kind === "user" && current.owner.userId === userId) {
+      if (isTerminalStatus(current.status)) {
+        this.#sessions.delete(id);
+        outcome = "deleted";
+      } else {
+        outcome = "active";
+      }
+    }
+    // --- end synchronous block ---
+    await this.#hooks.after("deleteTerminalForUser");
+    return outcome;
   }
 
   #countActive(owner: Owner): number {

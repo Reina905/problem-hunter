@@ -18,6 +18,7 @@ import {
   ConfigurationInputSchema,
   KiroExportRequestSchema,
   ResearchConfigurationSchema,
+  ResearchDeleteRequestSchema,
   ResearchSaveRequestSchema,
   SpecificationRequestSchema,
   type LibraryPage,
@@ -349,6 +350,26 @@ export function createFakeBackend(options: { readonly now?: () => number } = {})
     return json(200, { session: toSessionView(record) });
   }
 
+  function researchDelete(request: FakeRequest): HttpResult {
+    if (request.method !== "POST") return apiError("METHOD_NOT_ALLOWED", { Allow: "POST" });
+    const identity = identify(request, auth);
+    if (identity.kind !== "user") return apiError("AUTHENTICATION_REQUIRED");
+    const body = ResearchDeleteRequestSchema.safeParse(parseJson(request.body));
+    if (!body.success) return apiError("VALIDATION_FAILED");
+    const record = state.sessions.get(body.data.sessionId);
+    if (
+      record === undefined ||
+      record.owner.kind !== "user" ||
+      record.owner.userId !== identity.userId
+    ) {
+      return apiError("NOT_FOUND");
+    }
+    if (record.step !== 9 && record.failedAtStage === null)
+      return apiError("RESEARCH_NOT_COMPLETE");
+    state.sessions.delete(record.id);
+    return json(200, { deleted: true, sessionId: record.id });
+  }
+
   function researchLibrary(request: FakeRequest, query: URLSearchParams): HttpResult {
     if (request.method !== "GET") return apiError("METHOD_NOT_ALLOWED", { Allow: "GET" });
     const identity = identify(request, auth);
@@ -499,6 +520,8 @@ export function createFakeBackend(options: { readonly now?: () => number } = {})
           return results(route, request, url.searchParams);
         case "research-save":
           return researchSave(request);
+        case "research-delete":
+          return researchDelete(request);
         case "research-library":
           return researchLibrary(request, url.searchParams);
         case "generate-specification":

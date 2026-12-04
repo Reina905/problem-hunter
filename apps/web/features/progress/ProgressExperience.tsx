@@ -1,10 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   RESEARCH_STAGE_NAMES,
   type ProgressView,
   type ResultsOverview,
+  type SessionView,
 } from "@problem-hunter/contracts";
 import {
   AssemblyLine,
@@ -17,6 +19,7 @@ import { ViewState } from "../../components/view-state/ViewState";
 import type { ApiClient, ApiResult, ResultsEnvelope } from "../../lib/api-client";
 import type { HintStore } from "../../lib/hint-store";
 import { pickIdentity, requestWithSessionIdentity } from "../research-session/session-identity.ts";
+import { submitResearch } from "../discover/discover-model.ts";
 import { PreliminaryFindings } from "./PreliminaryFindings";
 import {
   AGENT_DISPLAY_NAMES,
@@ -38,7 +41,8 @@ export interface ProgressExperienceProps {
   readonly sessionId: string;
   /** The state of `useResearchProgress`, held by the session view. */
   readonly progress: ResearchProgress;
-  readonly api: Pick<ApiClient, "getResults"> & Partial<Pick<ApiClient, "cancelResearch">>;
+  readonly api: Pick<ApiClient, "getResults"> &
+    Partial<Pick<ApiClient, "cancelResearch" | "createResearch">>;
   readonly hints: HintStore;
   readonly signedIn: boolean;
   /**
@@ -192,6 +196,57 @@ function StopResearch({ onStop }: { readonly onStop: () => Promise<boolean> }) {
   );
 }
 
+/**
+ * After a stop: starts a new research with the stopped one's settings and opens it. The
+ * stopped research and its findings stay where they are. Cached searches and analyses make
+ * the new run faster; it does not continue the old one.
+ */
+function RunAgain({
+  configuration,
+  api,
+  hints,
+  signedIn,
+}: {
+  readonly configuration: SessionView["configuration"];
+  readonly api: Pick<ApiClient, "createResearch">;
+  readonly hints: HintStore;
+  readonly signedIn: boolean;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  async function runAgain(): Promise<void> {
+    if (pending) return;
+    setPending(true);
+    setMessage(null);
+    const outcome = await submitResearch(configuration, {
+      api,
+      hints,
+      identity: signedIn ? "user" : "anonymous",
+      now: Date.now,
+    });
+    if (outcome.kind === "created") {
+      router.push(`/research/${outcome.sessionId}`);
+      return;
+    }
+    setPending(false);
+    setMessage(outcome.message);
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="progress-run-again"
+        onClick={() => void runAgain()}
+        disabled={pending}
+      >
+        {pending ? "Starting…" : "Run again with the same settings"}
+      </button>
+      {message === null ? null : <p role="alert">{message}</p>}
+    </>
+  );
+}
+
 function StageList({ stages }: { readonly stages: ProgressView["stages"] }) {
   return (
     <ol className="progress-stages" aria-label="Research stages">
@@ -321,6 +376,7 @@ export function ProgressExperience({
             const cancel = api.cancelResearch;
             if (cancel === undefined) return false;
             const result = await cancel(sessionId, pickIdentity(sessionId, hints, signedIn));
+            // The page stays on the findings; the owner chooses what to do next.
             if (result.ok) retry();
             return result.ok;
           }}
@@ -353,6 +409,20 @@ export function ProgressExperience({
           <p>
             <a href={`/research/${sessionId}`}>View the findings gathered so far</a>
           </p>
+          {(progress.failureCode ?? view.session.failureCode) === "cancelled" ? (
+            <div className="progress-stopped-actions" role="group" aria-label="What next">
+              {api.createResearch === undefined ? null : (
+                <RunAgain
+                  configuration={view.session.configuration}
+                  api={{ createResearch: api.createResearch }}
+                  hints={hints}
+                  signedIn={signedIn}
+                />
+              )}
+              {/* The form reads this research's settings, so the owner can adjust and restart. */}
+              <a href={`/discover?from=${sessionId}`}>Back to Discover a problem</a>
+            </div>
+          ) : null}
         </section>
       ) : null}
       {progress.status === "completed" ? (

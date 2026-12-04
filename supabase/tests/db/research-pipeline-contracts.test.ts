@@ -183,6 +183,9 @@ function wrapSessionRepository(
       if (session !== null) contractUpdatedAt.set(session.id, now);
       return unmap(session);
     },
+    async deleteTerminalForUser(id, userId) {
+      return inner.deleteTerminalForUser(ids.toUuid(id), ids.toUuid(userId));
+    },
   };
 }
 

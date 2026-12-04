@@ -179,6 +179,8 @@ Deno.test(
       "20261206000100_application_library.sql",
       // Stopping a research: the 'cancelled' failure code.
       "20261207000000_research_cancelled_failure_code.sql",
+      // Deleting a finished research: export usage keeps its rows.
+      "20261208000000_application_research_delete.sql",
     ];
     assert(
       names.length === existing.length && existing.every((n) => names.includes(n)),

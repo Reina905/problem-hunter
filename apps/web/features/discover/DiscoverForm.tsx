@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { makeApiClient, type ApiClient } from "../../lib/api-client";
 import { makeHintStore, type HintStore } from "../../lib/hint-store";
 import { publicWebEnv } from "../../lib/public-env";
 import { useAuth } from "../auth/AuthProvider";
+import { requestWithSessionIdentity } from "../research-session/session-identity.ts";
 import {
   DISCOVER_EXAMPLE,
   DISCOVER_PLACEHOLDERS,
@@ -26,6 +27,11 @@ export interface DiscoverFormProps {
   /** Test seams. The defaults use the browser modules. */
   readonly api?: ApiClient;
   readonly hints?: HintStore;
+  /**
+   * A research the owner just stopped. Its configuration prefills the empty form, so the
+   * owner can adjust it and start again. Read from the backend, never from storage or the URL.
+   */
+  readonly fromSessionId?: string;
 }
 
 interface FailureState {
@@ -46,7 +52,7 @@ function safeStorage(): Storage | null {
  * The Discover a Problem form (Requirement 8). Entered values live only in
  * component state: no storage, cookie, or URL receives them (8.12).
  */
-export function DiscoverForm({ api, hints }: DiscoverFormProps) {
+export function DiscoverForm({ api, hints, fromSessionId }: DiscoverFormProps) {
   const ids = useId();
   const router = useRouter();
   const { signedIn, getAccessToken } = useAuth();
@@ -78,6 +84,29 @@ export function DiscoverForm({ api, hints }: DiscoverFormProps) {
     () => hints ?? makeHintStore(typeof window === "undefined" ? null : safeStorage(), Date.now),
     [hints],
   );
+
+  // Prefill once from the stopped research. A failed read leaves the form empty.
+  useEffect(() => {
+    if (fromSessionId === undefined) return;
+    let current = true;
+    void requestWithSessionIdentity(
+      fromSessionId,
+      (identity) => apiClient.getStatus(fromSessionId, identity),
+      hintStore,
+      signedIn,
+    ).then((result) => {
+      if (!current || !result.ok) return;
+      const configuration = result.value.session.configuration;
+      setRegion(configuration.region);
+      setAudience(configuration.audience);
+      setIndustry(configuration.industry ?? "");
+      setSelected(configuration.languages);
+    });
+    return () => {
+      current = false;
+    };
+    // Runs for the session named in the link only; later edits are the visitor's.
+  }, [fromSessionId]);
 
   function focusField(field: DiscoverField): void {
     const target = {

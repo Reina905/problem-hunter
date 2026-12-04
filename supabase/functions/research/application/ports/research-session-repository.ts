@@ -12,6 +12,8 @@ export type ConditionalResult =
   | { readonly applied: true; readonly session: ResearchSession }
   | { readonly applied: false; readonly session: ResearchSession | null };
 
+export type DeleteSessionOutcome = "deleted" | "not_found" | "active";
+
 export interface ResearchSessionRepository {
   /** Atomically inserts only if the owner has fewer active sessions than `maxActiveForOwner`. */
   insertIfUnderActiveCap(
@@ -42,4 +44,10 @@ export interface ResearchSessionRepository {
   ): Promise<ConditionalResult>;
 
   setSaved(id: string, isSaved: boolean, now: Date): Promise<ResearchSession | null>;
+  /**
+   * Permanently deletes the session with all its dependent rows, only when `userId` owns it
+   * (a user, never an anonymous owner) and its status is terminal. A missing session and
+   * another owner's session are both `not_found`. Atomic: a status change cannot race it.
+   */
+  deleteTerminalForUser(id: string, userId: string): Promise<DeleteSessionOutcome>;
 }

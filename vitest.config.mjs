@@ -27,7 +27,7 @@ export default defineConfig({
       "supabase/functions/{research-create,research-status,research-cancel,research-worker,cache-stats,cache-invalidate}/**/*.test.ts",
       "supabase/functions/_shared/**/*.test.ts",
       "supabase/functions/{research-results,pain-points,pain-point-detail,market-analysis,opportunities,opportunity-detail,evidence,opportunity-audit}/**/*.test.ts",
-      "supabase/functions/{research-save,research-library,generate-specification,export-kiro-spec}/**/*.test.ts",
+      "supabase/functions/{research-save,research-delete,research-library,generate-specification,export-kiro-spec}/**/*.test.ts",
     ],
     exclude: [
       "**/node_modules/**",

@@ -9,6 +9,9 @@ import type { PollState } from "./poll-controller.ts";
 import { ProgressExperience } from "./ProgressExperience.tsx";
 import type { ResearchProgress } from "./use-research-progress.ts";
 
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 const SESSION = "0b6f1c1e-3c1a-4f55-9a8e-6d2f4a1b9c77";
 const NOW = Date.parse("2026-01-01T00:00:00.000Z");
 const STAGES = [
@@ -112,6 +115,7 @@ function setup(overrides: {
   retry?: () => void;
   getResults?: ReturnType<typeof vi.fn>;
   cancelResearch?: ReturnType<typeof vi.fn>;
+  createResearch?: ReturnType<typeof vi.fn>;
   onResults?: (response: unknown) => void;
 }) {
   const getResults = overrides.getResults ?? vi.fn().mockResolvedValue(results([]));
@@ -126,9 +130,15 @@ function setup(overrides: {
         overrides.retry,
       )}
       api={
-        (overrides.cancelResearch === undefined
-          ? { getResults }
-          : { getResults, cancelResearch: overrides.cancelResearch }) as never
+        {
+          getResults,
+          ...(overrides.cancelResearch === undefined
+            ? {}
+            : { cancelResearch: overrides.cancelResearch }),
+          ...(overrides.createResearch === undefined
+            ? {}
+            : { createResearch: overrides.createResearch }),
+        } as never
       }
       hints={hints}
       signedIn={false}
@@ -349,6 +359,43 @@ describe("stopping the research", () => {
     await waitFor(() => expect(retry).toHaveBeenCalled());
   });
 
+  it("stays on the findings after the stop and offers the way back to the form", () => {
+    setup({ view: makeView("failed", 4, { failureCode: "cancelled" }), cancelResearch: vi.fn() });
+    expect(
+      screen.getByRole("link", { name: "View the findings gathered so far" }).getAttribute("href"),
+    ).toBe(`/research/${SESSION}`);
+    expect(
+      screen.getByRole("link", { name: "Back to Discover a problem" }).getAttribute("href"),
+    ).toBe(`/discover?from=${SESSION}`);
+  });
+  it("runs again with the same settings in a new research and opens it", async () => {
+    const NEW_ID = "4a3b8c1e-5a4d-4e6f-9a7b-1c2d3e4f5a6c";
+    const createResearch = vi.fn().mockResolvedValue({
+      ok: true,
+      value: { session: { id: NEW_ID }, progress: {}, anonymousExpiresAt: "2999-01-01T00:00:00Z" },
+    });
+    const view = makeView("failed", 4, { failureCode: "cancelled" });
+    setup({ view, createResearch });
+    fireEvent.click(screen.getByRole("button", { name: "Run again with the same settings" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/research/${NEW_ID}`));
+    expect(createResearch).toHaveBeenCalledExactlyOnceWith(view.session.configuration, "anonymous");
+  });
+  it("keeps the stopped research on screen and explains a failed run again", async () => {
+    push.mockClear();
+    const createResearch = vi
+      .fn()
+      .mockResolvedValue({ ok: false, error: { kind: "server", message: "x" } });
+    setup({ view: makeView("failed", 4, { failureCode: "cancelled" }), createResearch });
+    fireEvent.click(screen.getByRole("button", { name: "Run again with the same settings" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Back to Discover a problem" })).toBeTruthy();
+  });
+  it("offers no way back to the form after a failure the owner did not cause", () => {
+    setup({ view: makeView("failed", 4, { failureCode: "provider_error" }) });
+    expect(screen.queryByRole("link", { name: "Back to Discover a problem" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Run again with the same settings" })).toBeNull();
+  });
   it("keeps researching when the visitor changes their mind", () => {
     const cancelResearch = vi.fn();
     setup({ view: makeView("pain_discovery", 2), cancelResearch });

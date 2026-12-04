@@ -10,6 +10,7 @@ import {
   makeExportOpportunity,
   type ExportOpportunity,
 } from "../application/use-cases/export-opportunity.ts";
+import { makeDeleteResearchSession } from "../application/use-cases/delete-research-session.ts";
 import { makeGetResearchStatus } from "../application/use-cases/get-research-status.ts";
 import { makeListResearchLibrary } from "../application/use-cases/list-research-library.ts";
 import { makeSaveResearchSession } from "../application/use-cases/save-research-session.ts";
@@ -29,6 +30,7 @@ export interface ApplicationCompositionOptions {
 }
 export interface ApplicationComposition {
   readonly saveResearchSession: ReturnType<typeof makeSaveResearchSession>;
+  readonly deleteResearchSession: ReturnType<typeof makeDeleteResearchSession>;
   readonly listResearchLibrary: ReturnType<typeof makeListResearchLibrary>;
   readonly exportOpportunity: ExportOpportunity;
   readonly settings: ApplicationSettings;
@@ -88,6 +90,7 @@ export function makeApplicationComposition(
   return {
     settings,
     saveResearchSession: makeSaveResearchSession({ repo, anonymousRepo, hasher, clock }),
+    deleteResearchSession: makeDeleteResearchSession({ repo }),
     listResearchLibrary: makeListResearchLibrary({
       reader: makeSupabaseResearchLibraryReader(dataClient),
       settings,

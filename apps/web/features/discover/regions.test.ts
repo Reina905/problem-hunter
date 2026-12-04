@@ -2,24 +2,27 @@ import { ResearchConfigurationSchema } from "@problem-hunter/contracts";
 import { describe, expect, it } from "vitest";
 
 import { DISCOVER_PLACEHOLDERS } from "./discover-model.ts";
-import { REGION_LIST } from "./regions.ts";
+import { findListedRegion, REGION_LIST } from "./regions.ts";
 
 describe("REGION_LIST (Requirement 40.2)", () => {
-  const worldRegions = REGION_LIST.filter((entry) => entry.group === "world-region");
-  const countries = REGION_LIST.filter((entry) => entry.group === "country");
-
-  it("has at least 8 world regions followed by at least 40 countries", () => {
-    expect(worldRegions.length).toBeGreaterThanOrEqual(8);
-    expect(countries.length).toBeGreaterThanOrEqual(40);
-    expect(REGION_LIST.slice(0, worldRegions.length)).toEqual(worldRegions);
+  it("offers the world regions only, with no countries", () => {
+    expect(REGION_LIST.map((entry) => entry.label)).toEqual([
+      "Latin America",
+      "North America",
+      "Europe",
+      "Africa",
+      "Middle East",
+      "South Asia",
+      "East and Southeast Asia",
+      "Oceania",
+    ]);
+    expect(REGION_LIST.every((entry) => entry.group === "world-region")).toBe(true);
   });
-
-  it("lists countries alphabetically", () => {
-    const labels = countries.map((entry) => entry.label);
-    const sorted = [...labels].sort((a, b) => a.localeCompare(b, "en"));
-    expect(labels).toEqual(sorted);
+  it("matches a typed region regardless of case, accents, and spacing, and no country", () => {
+    expect(findListedRegion("  latin   AMÉRICA ")?.label).toBe("Latin America");
+    expect(findListedRegion("Chile")).toBeUndefined();
+    expect(findListedRegion("")).toBeUndefined();
   });
-
   it("has unique labels and ids of 2 to 80 characters", () => {
     expect(new Set(REGION_LIST.map((entry) => entry.label)).size).toBe(REGION_LIST.length);
     expect(new Set(REGION_LIST.map((entry) => entry.id)).size).toBe(REGION_LIST.length);
@@ -44,7 +47,7 @@ describe("REGION_LIST (Requirement 40.2)", () => {
 describe("DISCOVER_PLACEHOLDERS (Requirement 40.12)", () => {
   it("holds the four exact texts", () => {
     expect(DISCOVER_PLACEHOLDERS).toEqual({
-      region: "Type or choose a region or country",
+      region: "Choose a region",
       audience: "Describe who you want to research",
       languages: "Choose one to five languages",
       industry: "Optional, for example creative services",

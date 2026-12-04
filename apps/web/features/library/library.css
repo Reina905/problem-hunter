@@ -95,3 +95,20 @@
     transform: none;
   }
 }
+.library-delete {
+  align-self: flex-start;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-danger);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.library-delete:hover,
+.library-delete:focus-visible {
+  background: var(--color-danger-tint);
+}

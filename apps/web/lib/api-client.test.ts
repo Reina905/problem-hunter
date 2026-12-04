@@ -99,13 +99,14 @@ describe("Api_Client URLs and headers", () => {
     );
     await client.saveResearch(SESSION_ID);
     await client.listLibrary({ limit: 20, saved: true });
+    await client.deleteResearch(SESSION_ID);
     await client.getSpecification(SESSION_ID, OPPORTUNITY_ID, "anonymous");
     await client.downloadOpportunityFile(SESSION_ID, OPPORTUNITY_ID, "anonymous");
     await client.downloadKiroArchive(SESSION_ID, OPPORTUNITY_ID, "anonymous");
     await client.clearCredential();
 
     const urls = fetchMock.mock.calls.map((call) => call[0] as string);
-    expect(urls).toHaveLength(16);
+    expect(urls).toHaveLength(17);
     for (const url of urls) {
       expect(url).toMatch(/^\/api\/ph\/[a-z-]+(\?[A-Za-z0-9=&%_-]*)?$/);
     }
@@ -134,6 +135,29 @@ describe("Api_Client URLs and headers", () => {
     }
   });
 
+  it("sends research-delete as a POST with the token, the id only, and never retries", async () => {
+    const { client, fetchMock } = makeClient(() => Promise.resolve(jsonResponse({}, 503)));
+    const result = await client.deleteResearch(SESSION_ID);
+    expect(result.ok).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/ph/research-delete");
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ sessionId: SESSION_ID });
+    expect(headersOf(fetchMock).Authorization).toBe("Bearer token-123");
+    expect(headersOf(fetchMock)["x-ph-identity"]).toBe("user");
+  });
+  it("parses the research-delete response and rejects an unexpected shape", async () => {
+    const good = makeClient(() =>
+      Promise.resolve(jsonResponse({ deleted: true, sessionId: SESSION_ID })),
+    );
+    expect(await good.client.deleteResearch(SESSION_ID)).toEqual({
+      ok: true,
+      value: { deleted: true, sessionId: SESSION_ID },
+    });
+    const bad = makeClient(() => Promise.resolve(jsonResponse({ deleted: false })));
+    expect((await bad.client.deleteResearch(SESSION_ID)).ok).toBe(false);
+  });
   it("sends the markdown format for the opportunity file and no query credential", async () => {
     const { client, fetchMock } = makeClient(() => Promise.resolve(jsonResponse({}, 500)));
     await client.downloadOpportunityFile(SESSION_ID, OPPORTUNITY_ID, "user");
@@ -159,6 +183,7 @@ describe("Api_Client request guards", () => {
       ),
       client.getResults("evidence", { sessionId: SESSION_ID, claimId: "x" }, "user"),
       client.saveResearch("x"),
+      client.deleteResearch("x"),
       client.getSpecification(SESSION_ID, "x", "user"),
       client.downloadOpportunityFile("x", OPPORTUNITY_ID, "user"),
       client.downloadKiroArchive(SESSION_ID, "x", "user"),

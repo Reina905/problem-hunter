@@ -10,6 +10,8 @@ import {
   ReferenceSetSchema,
   ResearchCreateClientResponseSchema,
   ResearchCreateResponseSchema,
+  ResearchDeleteRequestSchema,
+  ResearchDeleteResponseSchema,
   ResearchSaveRequestSchema,
   ResearchSaveResponseSchema,
   SPECIFICATION_SECTION_KEYS,
@@ -157,6 +159,25 @@ describe("research save schemas", () => {
   });
 });
 
+describe("research delete schemas", () => {
+  it("accepts valid values", () => {
+    expect(ok(ResearchDeleteRequestSchema, { sessionId: U1 })).toBe(true);
+    expect(ok(ResearchDeleteResponseSchema, { deleted: true, sessionId: U1 })).toBe(true);
+  });
+  it.each([[{ sessionId: "nope" }], [{}], [{ sessionId: U1, userId: U2 }]])(
+    "rejects request %j",
+    (v) => {
+      expect(ok(ResearchDeleteRequestSchema, v)).toBe(false);
+    },
+  );
+  it.each([
+    [{ deleted: false, sessionId: U1 }],
+    [{ deleted: true }],
+    [{ deleted: true, sessionId: U1, x: 1 }],
+  ])("rejects response %j", (v) => {
+    expect(ok(ResearchDeleteResponseSchema, v)).toBe(false);
+  });
+});
 describe("LibraryPageSchema", () => {
   const page = { items: [savedSession], nextCursor: "abc" };
   it("accepts valid pages", () => {

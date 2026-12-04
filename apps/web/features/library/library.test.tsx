@@ -37,8 +37,8 @@ function session(n: number, overrides: Partial<SessionView> = {}): SessionView {
 const ok = (items: SessionView[], nextCursor: string | null = null) =>
   Promise.resolve({ ok: true as const, value: { items, nextCursor } });
 
-function setup(listLibrary: ReturnType<typeof vi.fn>) {
-  const api = { listLibrary } as unknown as ApiClient;
+function setup(listLibrary: ReturnType<typeof vi.fn>, deleteResearch = vi.fn()) {
+  const api = { listLibrary, deleteResearch } as unknown as ApiClient;
   render(<LibraryPage api={api} hints={{} as HintStore} />);
 }
 
@@ -61,7 +61,7 @@ describe("LibraryPage", () => {
     expect(listLibrary).not.toHaveBeenCalled();
   });
 
-  it("shows loading, then entries with all fields and no rename or delete", async () => {
+  it("shows loading, then entries with all fields and no rename", async () => {
     const listLibrary = vi.fn().mockReturnValue(ok([session(1), session(2, { isSaved: false })]));
     setup(listLibrary);
     expect(screen.getByRole("status", { name: "Loading your research" })).toBeTruthy();
@@ -73,8 +73,46 @@ describe("LibraryPage", () => {
     }
     expect(within(entry).getAllByText("Saved")).toHaveLength(2);
     expect(screen.getByText("Not saved")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /rename|delete/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /rename/i })).toBeNull();
     expect(listLibrary).toHaveBeenCalledWith({ limit: 12, saved: true }, expect.anything());
+  });
+
+  it("deletes a finished research only after the warning is confirmed", async () => {
+    const deleteResearch = vi.fn().mockResolvedValue({
+      ok: true,
+      value: { deleted: true, sessionId: session(1).id },
+    });
+    setup(vi.fn().mockReturnValue(ok([session(1), session(2)])), deleteResearch);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete research: Audience 1" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete this research?" });
+    expect(within(dialog).getByText(/cannot be undone/)).toBeTruthy();
+    expect(deleteResearch).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete permanently" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Audience 1" })).toBeNull());
+    expect(deleteResearch).toHaveBeenCalledExactlyOnceWith(session(1).id);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("link", { name: "Audience 2" })).toBeTruthy();
+  });
+
+  it("keeps the research when the warning is dismissed, and shows a failed delete", async () => {
+    const deleteResearch = vi
+      .fn()
+      .mockResolvedValue({ ok: false, error: { kind: "server", message: "Try again later." } });
+    setup(vi.fn().mockReturnValue(ok([session(1)])), deleteResearch);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete research: Audience 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(deleteResearch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete research: Audience 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Try again later.");
+    expect(screen.getByRole("link", { name: "Audience 1" })).toBeTruthy();
+  });
+
+  it("offers no delete for a research that is still running", async () => {
+    setup(vi.fn().mockReturnValue(ok([session(1, { status: "market_research" })])));
+    await screen.findByRole("link", { name: "Audience 1" });
+    expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
   });
 
   it("tablist: Saved is the default; switching requests all research", async () => {

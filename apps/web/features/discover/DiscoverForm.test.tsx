@@ -85,7 +85,7 @@ afterEach(() => cleanup());
 
 describe("validateDiscoverValues", () => {
   const valid = {
-    region: "Chile",
+    region: "Latin America",
     audience: "freelance designers",
     industry: "",
     languages: ["es"],
@@ -95,7 +95,11 @@ describe("validateDiscoverValues", () => {
     const result = validateDiscoverValues(valid);
     expect(result).toEqual({
       ok: true,
-      configuration: { region: "Chile", audience: "freelance designers", languages: ["es"] },
+      configuration: {
+        region: "Latin America",
+        audience: "freelance designers",
+        languages: ["es"],
+      },
     });
   });
 
@@ -122,6 +126,41 @@ describe("validateDiscoverValues", () => {
 });
 
 describe("DiscoverForm", () => {
+  it("prefills the form from a stopped research named by fromSessionId", async () => {
+    const getStatus = vi.fn().mockResolvedValue({
+      ok: true,
+      value: {
+        session: {
+          id: SESSION_ID,
+          configuration: {
+            region: "Latin America",
+            audience: "Nurses",
+            industry: "Healthcare",
+            languages: ["es"],
+          },
+        },
+      },
+    });
+    const api = { createResearch: vi.fn(), getStatus } as unknown as ApiClient;
+    render(<DiscoverForm api={api} hints={memoryHints()} fromSessionId={SESSION_ID} />);
+    await waitFor(() =>
+      expect((screen.getByLabelText("Audience") as HTMLInputElement).value).toBe("Nurses"),
+    );
+    expect((screen.getByLabelText("Region") as HTMLInputElement).value).toBe("Latin America");
+    expect((screen.getByLabelText("Industry (optional)") as HTMLInputElement).value).toBe(
+      "Healthcare",
+    );
+    expect(getStatus).toHaveBeenCalledWith(SESSION_ID, "anonymous");
+  });
+
+  it("leaves the form empty when the stopped research cannot be read", async () => {
+    const getStatus = vi.fn().mockResolvedValue({ ok: false, error: networkClientError() });
+    const api = { createResearch: vi.fn(), getStatus } as unknown as ApiClient;
+    render(<DiscoverForm api={api} hints={memoryHints()} fromSessionId={SESSION_ID} />);
+    await waitFor(() => expect(getStatus).toHaveBeenCalled());
+    expect((screen.getByLabelText("Audience") as HTMLInputElement).value).toBe("");
+  });
+
   it("shows the four Field_Placeholders while the fields are empty", () => {
     const { api } = fakeApi();
     const { container } = render(<DiscoverForm api={api} hints={memoryHints()} />);
@@ -137,16 +176,13 @@ describe("DiscoverForm", () => {
     expect(container.textContent).toContain(DISCOVER_PLACEHOLDERS.languages);
   });
 
-  it("submits free-text region unchanged after validation", async () => {
+  it("rejects a region that is not in the list, such as a country, and sends nothing", () => {
     const { api, createResearch } = fakeApi(created());
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Patagonia", "freelance designers");
+    fill("Chile", "freelance designers");
     submit();
-    await waitFor(() => expect(push).toHaveBeenCalled());
-    expect(createResearch).toHaveBeenCalledWith(
-      expect.objectContaining({ region: "Patagonia" }),
-      "anonymous",
-    );
+    expect(screen.getByText("Choose a region from the list.")).toBeTruthy();
+    expect(createResearch).not.toHaveBeenCalled();
   });
 
   it("offers 18 languages and only the four fields", () => {
@@ -184,7 +220,7 @@ describe("DiscoverForm", () => {
   it("does not echo an entered value in any message", () => {
     const { api } = fakeApi();
     const { container } = render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "SecretAudience\u0007", "Spanish");
+    fill("Latin America", "SecretAudience\u0007", "Spanish");
     submit();
     expect(container.textContent).not.toContain("SecretAudience");
     expect(screen.getByLabelText("Audience").getAttribute("aria-invalid")).toBe("true");
@@ -194,12 +230,12 @@ describe("DiscoverForm", () => {
   it("sends only the four fields as anonymous and omits an empty industry", async () => {
     const { api, createResearch } = fakeApi(created());
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("  Chile ", "freelance   designers", "Spanish");
+    fill("  latin   america ", "freelance   designers", "Spanish");
     submit();
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(createResearch).toHaveBeenCalledTimes(1);
     expect(createResearch).toHaveBeenCalledWith(
-      { region: "Chile", audience: "freelance designers", languages: ["es"] },
+      { region: "Latin America", audience: "freelance designers", languages: ["es"] },
       "anonymous",
     );
   });
@@ -209,11 +245,16 @@ describe("DiscoverForm", () => {
     const { api, createResearch } = fakeApi(created(undefined));
     const hints = memoryHints();
     render(<DiscoverForm api={api} hints={hints} />);
-    fill("Chile", "freelance designers", "English", "Design");
+    fill("Latin America", "freelance designers", "English", "Design");
     submit();
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/research/${SESSION_ID}`));
     expect(createResearch).toHaveBeenCalledWith(
-      { region: "Chile", audience: "freelance designers", industry: "Design", languages: ["en"] },
+      {
+        region: "Latin America",
+        audience: "freelance designers",
+        industry: "Design",
+        languages: ["en"],
+      },
       "user",
     );
     expect(hints.get(SESSION_ID)?.kind).toBe("user");
@@ -227,7 +268,7 @@ describe("DiscoverForm", () => {
       hintKnownAtNavigation = hints.get(SESSION_ID);
     });
     render(<DiscoverForm api={api} hints={hints} />);
-    fill("Chile", "freelance designers");
+    fill("Latin America", "freelance designers");
     submit();
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/research/${SESSION_ID}`));
     expect(hintKnownAtNavigation).toMatchObject({
@@ -244,7 +285,7 @@ describe("DiscoverForm", () => {
     });
     const { api, createResearch } = fakeApi(gate);
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "freelance designers");
+    fill("Latin America", "freelance designers");
     submit();
     const button = await screen.findByRole("button", { name: /starting research/i });
     expect((button as HTMLButtonElement).disabled).toBe(true);
@@ -259,7 +300,7 @@ describe("DiscoverForm", () => {
     const auth401 = failed(toClientError(401, "AUTHENTICATION_REQUIRED", null, "research-create"));
     const { api, createResearch } = fakeApi(auth401, created());
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "freelance designers");
+    fill("Latin America", "freelance designers");
     submit();
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(createResearch).toHaveBeenCalledTimes(2);
@@ -269,7 +310,7 @@ describe("DiscoverForm", () => {
     const auth401 = failed(toClientError(401, "AUTHENTICATION_REQUIRED", null, "research-create"));
     const { api, createResearch } = fakeApi(auth401, auth401);
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "freelance designers");
+    fill("Latin America", "freelance designers");
     submit();
     await screen.findByText(SUBMIT_ERROR_MESSAGE);
     expect(createResearch).toHaveBeenCalledTimes(2);
@@ -288,7 +329,7 @@ describe("DiscoverForm", () => {
     hints.record({ sessionId: OTHER_ID, kind: "user", recordedAt: 500 });
     vi.spyOn(window, "localStorage", "get").mockReturnValue(storage);
     render(<DiscoverForm api={api} hints={hints} />);
-    fill("Chile", "freelance designers");
+    fill("Latin America", "freelance designers");
     submit();
     await screen.findByText(ACTIVE_RESEARCH_MESSAGE);
     expect(screen.getByRole("link", { name: /active research/i }).getAttribute("href")).toBe(
@@ -301,7 +342,7 @@ describe("DiscoverForm", () => {
     const limit = failed(toClientError(429, "LIMIT_EXCEEDED", null, "research-create"));
     const { api } = fakeApi(limit);
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "freelance designers");
+    fill("Latin America", "freelance designers");
     submit();
     await screen.findByText(ACTIVE_RESEARCH_MESSAGE);
     expect(screen.queryByRole("link")).toBeNull();
@@ -313,10 +354,10 @@ describe("DiscoverForm", () => {
   ])("keeps the entered values after a %s failure and allows a retry", async (_name, result) => {
     const { api, createResearch } = fakeApi(result, created());
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "freelance designers", "Spanish", "Design");
+    fill("Latin America", "freelance designers", "Spanish", "Design");
     submit();
     await screen.findByText(SUBMIT_ERROR_MESSAGE);
-    expect((screen.getByLabelText("Region") as HTMLInputElement).value).toBe("Chile");
+    expect((screen.getByLabelText("Region") as HTMLInputElement).value).toBe("Latin America");
     expect((screen.getByLabelText("Audience") as HTMLInputElement).value).toBe(
       "freelance designers",
     );
@@ -335,16 +376,16 @@ describe("DiscoverForm", () => {
       error: { kind: "unexpected_response", message: "x" },
     });
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "freelance designers");
+    fill("Latin America", "freelance designers");
     submit();
     await screen.findByText(SUBMIT_ERROR_MESSAGE);
-    expect((screen.getByLabelText("Region") as HTMLInputElement).value).toBe("Chile");
+    expect((screen.getByLabelText("Region") as HTMLInputElement).value).toBe("Latin America");
   });
 
   it("stores no entered value in localStorage, sessionStorage, or the URL", async () => {
     const { api } = fakeApi(created());
     render(<DiscoverForm api={api} hints={memoryHints()} />);
-    fill("Chile", "freelance designers", "Spanish", "Design");
+    fill("Latin America", "freelance designers", "Spanish", "Design");
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);
     expect(window.location.search).toBe("");

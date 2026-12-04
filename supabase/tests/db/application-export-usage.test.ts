@@ -206,16 +206,41 @@ describe("Application export_usage database", () => {
       );
     });
 
-    it("rejects an Opportunity that belongs to another session (composite foreign key)", async () => {
+    it("rejects an Opportunity that belongs to another session in record_export_usage", async () => {
+      // The table has no foreign key to the session or the Opportunity, so the function guards it.
       const other = await newSessionWithOpportunities(1);
+      const anonymousId = await newAnonymous();
       await expectSqlState(
-        insertUsage(db.client, {
-          anonymousId: await newAnonymous(),
+        record(db.client, {
+          kind: "anonymous",
+          ownerId: anonymousId,
+          period: PERIOD_A,
           sessionId: chain.researchSessionId,
-          opportunityId: other.opportunityIds[0],
+          opportunityId: other.opportunityIds[0] as string,
+          limit: 5,
         }),
         FOREIGN_KEY_VIOLATION,
       );
+      await expectSqlState(
+        record(db.client, {
+          kind: "anonymous",
+          ownerId: anonymousId,
+          period: PERIOD_A,
+          sessionId: randomUUID(),
+          opportunityId: randomUUID(),
+          limit: 5,
+        }),
+        FOREIGN_KEY_VIOLATION,
+      );
+      expect(await usageCount("anonymous_session_id = $1", [anonymousId])).toBe(0);
+    });
+    it("has no foreign key from export_usage to research_sessions or business_opportunities", async () => {
+      const { rows } = await db.client.query<{ conname: string }>(
+        `SELECT conname FROM pg_constraint
+          WHERE conrelid = 'public.export_usage'::regclass AND contype = 'f'
+            AND confrelid IN ('public.research_sessions'::regclass, 'public.business_opportunities'::regclass)`,
+      );
+      expect(rows).toEqual([]);
     });
 
     it("rejects an unknown owner reference", async () => {
@@ -228,7 +253,7 @@ describe("Application export_usage database", () => {
   });
 
   describe("cascades", () => {
-    it("deletes usage rows when the research session is deleted", async () => {
+    it("keeps usage rows when the research session is deleted, so the limit is not reset", async () => {
       const s = await newSessionWithOpportunities(1);
       await insertUsage(db.client, {
         anonymousId: s.anonymousId,
@@ -237,10 +262,10 @@ describe("Application export_usage database", () => {
       });
       expect(await usageCount("research_session_id = $1", [s.sessionId])).toBe(1);
       await db.client.query(`DELETE FROM public.research_sessions WHERE id = $1`, [s.sessionId]);
-      expect(await usageCount("research_session_id = $1", [s.sessionId])).toBe(0);
+      expect(await usageCount("research_session_id = $1", [s.sessionId])).toBe(1);
     });
 
-    it("deletes usage rows when the Opportunity is deleted", async () => {
+    it("keeps usage rows when the Opportunity is deleted", async () => {
       const s = await newSessionWithOpportunities(1);
       await insertUsage(db.client, {
         anonymousId: s.anonymousId,
@@ -250,7 +275,7 @@ describe("Application export_usage database", () => {
       await db.client.query(`DELETE FROM public.business_opportunities WHERE id = $1`, [
         s.opportunityIds[0],
       ]);
-      expect(await usageCount("research_session_id = $1", [s.sessionId])).toBe(0);
+      expect(await usageCount("research_session_id = $1", [s.sessionId])).toBe(1);
     });
 
     it("deletes usage rows when the Anonymous_Session is deleted", async () => {

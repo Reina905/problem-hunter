@@ -41,18 +41,21 @@ describe("rankRegions (Requirement 40.3, Property 14)", () => {
   });
 
   it("places a word-start match before a mid-word match", () => {
-    const labels = rankRegions("land", REGION_LIST).map((entry) => entry.label);
-    // "New Zealand" contains "land" mid-word; "Finland" too. No word starts with it.
-    expect(labels).toContain("Finland");
-    const ranked = rankRegions("arab", REGION_LIST).map((entry) => entry.label);
-    expect(ranked[0]).toBe("Saudi Arabia");
+    // "Asia" starts a word in both Asian regions; "as" sits mid-word in "Middle East".
+    const ranked = rankRegions("as", REGION_LIST).map((entry) => entry.label);
+    expect(ranked).toEqual(["South Asia", "East and Southeast Asia", "Middle East"]);
+    // A prefix match comes before a word-start match.
+    expect(rankRegions("east", REGION_LIST).map((entry) => entry.label)).toEqual([
+      "East and Southeast Asia",
+      "Middle East",
+    ]);
   });
 
   it("folds case and diacritics identically", () => {
-    const expected = rankRegions("mexico", REGION_LIST);
-    expect(expected.map((e) => e.label)).toEqual(["México"]);
-    expect(rankRegions("MÉXICO", REGION_LIST)).toEqual(expected);
-    expect(rankRegions("  méxico ", REGION_LIST)).toEqual(expected);
+    const expected = rankRegions("oceania", REGION_LIST);
+    expect(expected.map((e) => e.label)).toEqual(["Oceania"]);
+    expect(rankRegions("OCÉANIA", REGION_LIST)).toEqual(expected);
+    expect(rankRegions("  océania ", REGION_LIST)).toEqual(expected);
   });
 
   it("returns nothing for text that matches no entry", () => {

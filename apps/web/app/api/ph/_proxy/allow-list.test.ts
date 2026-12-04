@@ -7,8 +7,8 @@ import {
 } from "./allow-list.ts";
 
 describe("allow-list", () => {
-  it("has exactly 16 frozen entries", () => {
-    expect(PROXY_ROUTE_NAMES).toHaveLength(16);
+  it("has exactly 17 frozen entries", () => {
+    expect(PROXY_ROUTE_NAMES).toHaveLength(17);
     expect(Object.keys(PROXY_ALLOW_LIST).sort()).toEqual([...PROXY_ROUTE_NAMES].sort());
     expect(Object.isFrozen(PROXY_ALLOW_LIST)).toBe(true);
     for (const spec of Object.values(PROXY_ALLOW_LIST)) {
@@ -27,6 +27,12 @@ describe("allow-list", () => {
       }
     }
     expect(PROXY_ALLOW_LIST["research-create"].maxBodyBytes).toBe(8192);
+    expect(PROXY_ALLOW_LIST["research-delete"]).toMatchObject({
+      method: "POST",
+      maxBodyBytes: 1024,
+      identity: "selector",
+      kind: "json",
+    });
     expect(PROXY_ALLOW_LIST["research-save"].identity).toBe("both");
     expect(PROXY_ALLOW_LIST["credential-clear"].kind).toBe("local");
     expect(PROXY_ALLOW_LIST["export-kiro-spec"].kind).toBe("download");

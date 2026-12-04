@@ -226,6 +226,11 @@ test.describe("registration and save journeys", () => {
     await signIn.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
+    // Sign-out asks once before it signs the user out.
+    await page
+      .getByRole("dialog", { name: "Sign out?" })
+      .getByRole("button", { name: "Sign out" })
+      .click();
     await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible();
 
     const after = await anonymousCookie(page);

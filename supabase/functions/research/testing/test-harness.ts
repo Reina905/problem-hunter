@@ -3,6 +3,7 @@ import { makeAdvanceResearchSession } from "../application/use-cases/advance-res
 import { makeCreateResearchSession } from "../application/use-cases/create-research-session.ts";
 import { makeFailResearchSession } from "../application/use-cases/fail-research-session.ts";
 import { makeGetResearchStatus } from "../application/use-cases/get-research-status.ts";
+import { makeDeleteResearchSession } from "../application/use-cases/delete-research-session.ts";
 import { makeSaveResearchSession } from "../application/use-cases/save-research-session.ts";
 import type { ResearchCoreSettings } from "../application/settings.ts";
 import type { ResearchConfiguration } from "../domain/configuration.ts";
@@ -104,6 +105,7 @@ export function makeTestHarness(options: TestHarnessOptions = {}) {
   });
   const getResearchStatus = makeGetResearchStatus({ repo, anonymousRepo, clock, hasher });
   const saveResearchSession = makeSaveResearchSession({ repo, anonymousRepo, hasher, clock });
+  const deleteResearchSession = makeDeleteResearchSession({ repo });
   const advanceResearchSession = makeAdvanceResearchSession({ repo, scheduler, clock });
   const failResearchSession = makeFailResearchSession({ repo, clock });
   const cancelResearchSession = makeCancelResearchSession({
@@ -179,6 +181,7 @@ export function makeTestHarness(options: TestHarnessOptions = {}) {
     createResearchSession,
     getResearchStatus,
     saveResearchSession,
+    deleteResearchSession,
     advanceResearchSession,
     failResearchSession,
     cancelResearchSession,
