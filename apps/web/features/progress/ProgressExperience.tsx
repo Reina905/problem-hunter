@@ -30,6 +30,7 @@ import {
   showsPreliminaryFindings,
 } from "./progress-model.ts";
 import type { ResearchProgress } from "./use-research-progress.ts";
+import "./progress.css";
 
 export type ResultsResponse = ApiResult<ResultsEnvelope<ResultsOverview>>;
 
@@ -61,6 +62,88 @@ function orderedStages(progress: ProgressView): ProgressView["stages"] {
         stage,
         state: "pending" as const,
       },
+  );
+}
+
+type ActiveAgent = NonNullable<ProgressView["activeAgentType"]>;
+
+/** Same roles as the four agents on the landing page; the card gradient follows `data-agent`. */
+const AGENT_ROLE: Readonly<Record<ActiveAgent, string>> = {
+  pain_hunter: "Finds the problems",
+  market_hunter: "Maps the market",
+  opportunity_architect: "Designs the opportunity",
+  evidence_auditor: "Checks every claim",
+};
+
+/** What the running stage is doing, in plain words. Fixed text, never server text. */
+const STAGE_ACTIVITY: Readonly<Record<ProgressView["stages"][number]["stage"], string>> = {
+  audience_research: "Learning who the audience is and where they talk",
+  pain_discovery: "Reading conversations to find recurring problems",
+  pain_validation: "Looking for independent sources that confirm each problem",
+  market_research: "Finding the products that already address these problems",
+  market_gap_analysis: "Comparing problems with what the market offers",
+  opportunity_generation: "Turning confirmed problems into opportunities",
+  opportunity_evaluation: "Scoring each opportunity on several dimensions",
+  evidence_audit: "Checking every claim against its sources",
+};
+
+/**
+ * The agent panel shown while research runs. The orb is decorative: the agent, the
+ * activity, and the position are text next to it, so nothing depends on the motion.
+ */
+function AgentAtWork({
+  agent,
+  stage,
+  position,
+}: {
+  readonly agent: ActiveAgent | null;
+  readonly stage: ProgressView["stages"][number]["stage"] | null;
+  readonly position: number | null;
+}) {
+  return (
+    <section
+      className="progress-agent-panel"
+      aria-label="Agent at work"
+      data-agent={agent ?? "none"}
+    >
+      <div className="agent-orb" aria-hidden="true">
+        <span className="agent-orb-glow" />
+        <span className="agent-orb-ring agent-orb-ring-outer" />
+        <span className="agent-orb-ring agent-orb-ring-inner" />
+        <span className="agent-orb-orbit agent-orb-orbit-1">
+          <span className="agent-orb-particle" />
+        </span>
+        <span className="agent-orb-orbit agent-orb-orbit-2">
+          <span className="agent-orb-particle" />
+        </span>
+        <span className="agent-orb-orbit agent-orb-orbit-3">
+          <span className="agent-orb-particle" />
+        </span>
+        <span className="agent-orb-core" />
+      </div>
+      <div className="agent-copy">
+        {agent === null ? null : <p className="agent-role">{AGENT_ROLE[agent]}</p>}
+        {agent === null ? (
+          <p className="progress-agent">Getting the agents ready</p>
+        ) : (
+          <p className="progress-agent">Agent at work: {AGENT_DISPLAY_NAMES[agent]}</p>
+        )}
+        {stage === null ? null : (
+          <p className="agent-activity">
+            {STAGE_ACTIVITY[stage]}
+            <span className="agent-thinking-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          </p>
+        )}
+        <div className="agent-scan" aria-hidden="true">
+          <span />
+        </div>
+        {position === null ? null : <p className="progress-position">Stage {position} of 8</p>}
+      </div>
+    </section>
   );
 }
 
@@ -171,24 +254,27 @@ export function ProgressExperience({
 
   return (
     <section className="progress-experience" aria-label="Research progress">
-      <LiveRegion message={announcement} />
+      <LiveRegion message={announcement} className="visually-hidden" />
       {pollState?.phase === "error" && pollState.lastError !== null ? (
         <ViewState state="error" error={pollState.lastError} onRetry={retry} />
       ) : null}
       {connectionNotice}
+      {active ? (
+        <AgentAtWork
+          agent={progress.activeAgentType}
+          stage={stages.find((entry) => entry.state === "running")?.stage ?? null}
+          position={progress.currentStageIndex}
+        />
+      ) : progress.activeAgentType !== null ? (
+        <p className="progress-agent">
+          Agent at work: {AGENT_DISPLAY_NAMES[progress.activeAgentType]}
+        </p>
+      ) : null}
       <AssemblyLine modules={modules} variant="progress" decorative />
       <StageList stages={stages} />
 
       {progress.status === "pending" ? <p className="progress-pending">{PENDING_MESSAGE}</p> : null}
 
-      {active && progress.currentStageIndex !== null ? (
-        <p className="progress-position">Stage {progress.currentStageIndex} of 8</p>
-      ) : null}
-      {progress.activeAgentType !== null ? (
-        <p className="progress-agent">
-          Agent at work: {AGENT_DISPLAY_NAMES[progress.activeAgentType]}
-        </p>
-      ) : null}
       <dl className="progress-sources">
         <div>
           <dt>Sources found</dt>

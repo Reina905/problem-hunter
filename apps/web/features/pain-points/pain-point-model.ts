@@ -1,12 +1,10 @@
-import { VALIDATION_STATUSES } from "@problem-hunter/contracts";
 import type {
   ObservedFrequency,
   PainPointSummary,
   ValidationStatus,
 } from "@problem-hunter/contracts";
 
-export type ValidationFilter = ValidationStatus | "all";
-export type FrequencySort = "none" | "most" | "least";
+export type SourceSort = "none" | "most" | "least";
 
 export const VALIDATION_LABELS: Readonly<Record<ValidationStatus, string>> = Object.freeze({
   candidate: "Candidate",
@@ -21,35 +19,24 @@ export const FREQUENCY_LABELS: Readonly<Record<ObservedFrequency, string>> = Obj
   widespread: "Widespread in the collected sources",
 });
 
-const FREQUENCY_RANK: Readonly<Record<ObservedFrequency, number>> = {
-  isolated: 0,
-  recurring: 1,
-  widespread: 2,
-};
-
 export const INTENSITY_LEVEL_LABELS = { low: "Low", medium: "Medium", high: "High" } as const;
 
-export function parseValidationFilter(value: string): ValidationFilter {
-  return (VALIDATION_STATUSES as readonly string[]).includes(value)
-    ? (value as ValidationStatus)
-    : "all";
+/**
+ * The list shows only validated pain points: at least two independent sources describe them.
+ * Candidate and weak ones stay reachable through the evidence explorer.
+ */
+export function confirmedOnly(items: readonly PainPointSummary[]): readonly PainPointSummary[] {
+  return items.filter((item) => item.validationStatus === "validated");
 }
 
-export function parseFrequencySort(value: string): FrequencySort {
+export function parseSourceSort(value: string): SourceSort {
   return value === "most" || value === "least" ? value : "none";
 }
 
-export function filterByValidation(
+/** Stable sort by independent source count; "none" keeps the server order. */
+export function sortBySources(
   items: readonly PainPointSummary[],
-  filter: ValidationFilter,
-): readonly PainPointSummary[] {
-  return filter === "all" ? items : items.filter((item) => item.validationStatus === filter);
-}
-
-/** Stable sort by observed frequency; "none" keeps the server order. */
-export function sortByFrequency(
-  items: readonly PainPointSummary[],
-  sort: FrequencySort,
+  sort: SourceSort,
 ): readonly PainPointSummary[] {
   if (sort === "none") return items;
   const sign = sort === "most" ? -1 : 1;
@@ -57,9 +44,7 @@ export function sortByFrequency(
     .map((item, index) => ({ item, index }))
     .sort(
       (a, b) =>
-        sign *
-          (FREQUENCY_RANK[a.item.observedFrequency] - FREQUENCY_RANK[b.item.observedFrequency]) ||
-        a.index - b.index,
+        sign * (a.item.independentSourceCount - b.item.independentSourceCount) || a.index - b.index,
     )
     .map(({ item }) => item);
 }

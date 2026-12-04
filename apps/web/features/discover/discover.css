@@ -1,5 +1,6 @@
 .discover-submit {
-  min-height: var(--touch-target);
+  justify-self: stretch;
+  min-height: 52px;
   margin-top: var(--space-2);
   padding: 12px 28px;
   border: 0;
@@ -43,13 +44,26 @@
   margin: 0;
 }
 
+.discover-form label {
+  font-weight: var(--weight-medium);
+}
+
 .discover-field input[type="text"] {
+  min-height: var(--touch-target);
   font: inherit;
   color: var(--color-ink);
   background: var(--color-surface);
   border: 1px solid var(--color-border-control);
   border-radius: var(--radius-inner);
   padding: 0.625rem 0.875rem;
+  transition:
+    border-color var(--duration-color) var(--ease-color),
+    box-shadow var(--duration-color) var(--ease-color);
+}
+
+.discover-field input[type="text"]:hover,
+.combobox-control:hover {
+  border-color: var(--color-accent);
 }
 
 .discover-field input[aria-invalid="true"] {
@@ -70,22 +84,6 @@
 
 .discover-hint {
   color: var(--color-ink-muted);
-}
-
-.discover-submit {
-  font: inherit;
-  justify-self: start;
-  color: var(--color-on-inverse);
-  background: var(--color-inverse-surface);
-  border: 0;
-  border-radius: var(--radius-pill);
-  padding: 0.75rem 1.5rem;
-  cursor: pointer;
-}
-
-.discover-submit:disabled {
-  opacity: 0.6;
-  cursor: progress;
 }
 
 .discover-field input::placeholder {
@@ -277,4 +275,89 @@
 }
 .discover-example-button:hover:not(:disabled) {
   border-color: var(--color-accent);
+}
+
+/* What happens after submitting: the four agents, in the landing page card style. */
+.discover-next {
+  width: min(1040px, 100% - 2 * var(--space-4));
+  margin: var(--space-8) auto 0;
+}
+
+.discover-next h2 {
+  margin-bottom: var(--space-5);
+  text-align: center;
+}
+
+.discover-next ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discover-next li {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 170px;
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--gradient-card-2);
+  color: var(--color-vivid-ink);
+  box-shadow: var(--shadow-card);
+  transition: transform 180ms var(--ease-out-expo);
+}
+
+.discover-next li:nth-child(1) {
+  background: var(--gradient-card-1);
+}
+
+.discover-next li:nth-child(3) {
+  background: var(--gradient-card-3);
+}
+
+.discover-next li:nth-child(4) {
+  background: var(--gradient-card-4);
+}
+
+.discover-next li:hover {
+  transform: translateY(var(--lift-card));
+}
+
+.discover-next-step {
+  color: var(--color-vivid-ink-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.discover-next h3 {
+  color: var(--color-vivid-ink);
+  font-size: 19px;
+}
+
+.discover-next p {
+  color: var(--color-vivid-ink-muted);
+  font-size: var(--text-label);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discover-next li:nth-child(1) {
+    background: var(--gradient-card-1);
+  }
+
+  .discover-next li:nth-child(3) {
+    background: var(--gradient-card-3);
+  }
+
+  .discover-next li:nth-child(4) {
+    background: var(--gradient-card-4);
+  }
+
+  .discover-next li:hover {
+    transform: none;
+  }
 }

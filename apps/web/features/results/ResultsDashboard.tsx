@@ -22,18 +22,19 @@ import {
   INSUFFICIENT_EVIDENCE_TITLE,
   UNAVAILABLE_EXPLANATION,
   UNAVAILABLE_TITLE,
-  VALIDATION_STATUS_TEXT,
   claimCountRows,
   configurationRows,
+  confirmedPainPoints,
   countRows,
   explorerHref,
   hasPersistedFindings,
+  independentSourcesText,
   limitationStageName,
-  observedFrequencyText,
   painPointHref,
   painPointSourcesHref,
   stoppedEarlyBanner,
 } from "./results-model.ts";
+import "./results.css";
 
 export interface ResultsDashboardProps {
   readonly sessionId: string;
@@ -48,8 +49,6 @@ export interface ResultsDashboardProps {
    */
   readonly initialResponse?: ResultsResponse;
 }
-
-const LEVEL_TEXT = { low: "Low", medium: "Medium", high: "High" } as const;
 
 const START_NEW_RESEARCH = { label: "Start a new research", href: "/discover" } as const;
 
@@ -69,12 +68,18 @@ function Configuration({ overview }: { readonly overview: ResultsOverview }) {
   );
 }
 
-function Counts({ overview }: { readonly overview: ResultsOverview }) {
+function Counts({
+  overview,
+  confirmedCount,
+}: {
+  readonly overview: ResultsOverview;
+  readonly confirmedCount: number;
+}) {
   return (
     <section className="results-counts" aria-label="Counts">
       <h2>What was found</h2>
       <dl>
-        {countRows(overview.counts).map((row) => (
+        {countRows(overview.counts, confirmedCount).map((row) => (
           <div key={row.label}>
             <dt>{row.label}</dt>
             <dd>{row.value}</dd>
@@ -158,32 +163,13 @@ function PainPoints({
           <h3 dir="auto">
             <Link href={painPointHref(sessionId, painPoint.painPointId)}>{painPoint.title}</Link>
           </h3>
-          <dl>
-            <div>
-              <dt>Observed frequency</dt>
-              <dd>
-                {observedFrequencyText(
-                  painPoint.observedFrequency,
-                  painPoint.independentSourceCount,
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Independent sources</dt>
-              <dd>{painPoint.independentSourceCount}</dd>
-            </div>
-            <div>
-              <dt>Confidence</dt>
-              <dd>{LEVEL_TEXT[painPoint.confidence.level]}</dd>
-            </div>
-            <div>
-              <dt>Validation status</dt>
-              <dd>{VALIDATION_STATUS_TEXT[painPoint.validationStatus]}</dd>
-            </div>
-          </dl>
-          <p>
+          <p className="results-pain-point-description" dir="auto">
+            {painPoint.description}
+          </p>
+          <p className="results-pain-point-sources">
             <Link href={painPointSourcesHref(sessionId, painPoint.painPointId)}>
-              Sources<span className="visually-hidden">: {painPoint.title}</span>
+              {independentSourcesText(painPoint.independentSourceCount)}
+              <span className="visually-hidden">: {painPoint.title}</span>
             </Link>
           </p>
           {opportunities.length === 0 ? (
@@ -271,7 +257,8 @@ function Dashboard({
     );
   }
 
-  const empty = !failed && overview.painPoints.length === 0;
+  const confirmed = confirmedPainPoints(overview.painPoints);
+  const empty = confirmed.length === 0;
   return (
     <div className="results-dashboard">
       {banner === null ? null : (
@@ -283,7 +270,7 @@ function Dashboard({
         </section>
       )}
       <Configuration overview={overview} />
-      <Counts overview={overview} />
+      <Counts overview={overview} confirmedCount={confirmed.length} />
       {overview.audienceProfile === null ? null : <Audience profile={overview.audienceProfile} />}
       {empty ? (
         <ViewState
@@ -293,7 +280,7 @@ function Dashboard({
           next={START_NEW_RESEARCH}
         />
       ) : (
-        <PainPoints sessionId={sessionId} entries={overview.painPoints} preliminary={failed} />
+        <PainPoints sessionId={sessionId} entries={confirmed} preliminary={failed} />
       )}
       <Limitations limitations={overview.limitations} />
       <Navigation sessionId={sessionId} />

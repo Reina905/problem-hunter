@@ -1,0 +1,439 @@
+/* Progress_Experience. Motion is decorative: every state is also text, and reduced motion stops it. */
+.progress-experience {
+  display: grid;
+  gap: var(--space-6);
+}
+
+/* ---------- Agent at work panel ---------- */
+.progress-agent-panel {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  overflow: hidden;
+  border-radius: var(--radius-card-lg);
+  background: var(--gradient-card-2);
+  color: var(--color-vivid-ink);
+  box-shadow: var(--shadow-vivid);
+}
+
+.progress-agent-panel[data-agent="pain_hunter"] {
+  background: var(--gradient-card-1);
+}
+
+.progress-agent-panel[data-agent="opportunity_architect"] {
+  background: var(--gradient-card-3);
+}
+
+.progress-agent-panel[data-agent="evidence_auditor"] {
+  background: var(--gradient-card-4);
+}
+
+@media (max-width: 640px) {
+  .progress-agent-panel {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+}
+
+.agent-copy {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.agent-role {
+  color: var(--color-vivid-ink-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.progress-agent-panel .progress-agent {
+  font-size: clamp(22px, 1rem + 1.4vw, 30px);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+}
+
+.agent-activity {
+  color: var(--color-vivid-ink-muted);
+  font-size: 16px;
+}
+
+.progress-agent-panel .progress-position {
+  color: var(--color-vivid-ink-muted);
+  font-size: var(--text-label);
+}
+
+/* Three dots that breathe one after the other, like someone typing. */
+.agent-thinking-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.agent-thinking-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-vivid-ink);
+  animation: agent-dot 1200ms ease-in-out infinite;
+}
+
+.agent-thinking-dots span:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.agent-thinking-dots span:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes agent-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+/* Indeterminate scan bar: a light band sweeps across a hairline track. */
+.agent-scan {
+  position: relative;
+  height: 4px;
+  margin-top: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-vivid-chip);
+}
+
+.agent-scan span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--color-vivid-ink),
+    var(--color-accent-pink),
+    transparent
+  );
+  animation: agent-scan 1800ms var(--ease-out-expo) infinite;
+}
+
+@keyframes agent-scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* ---------- The orb: a breathing core, two counter-rotating rings, three orbiting sources ---------- */
+.agent-orb {
+  --orb-size: 148px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  flex: none;
+}
+
+.agent-orb > span {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.agent-orb-glow {
+  inset: 12%;
+  background: var(--gradient-hero);
+  filter: blur(22px);
+  opacity: 0.7;
+  animation: agent-glow 3200ms ease-in-out infinite;
+}
+
+.agent-orb-core {
+  inset: 30%;
+  background: var(--gradient-hero);
+  box-shadow:
+    inset 0 2px 10px var(--color-vivid-chip-border),
+    0 0 24px var(--color-vivid-chip-border);
+  animation: agent-breathe 3200ms ease-in-out infinite;
+}
+
+.agent-orb-ring {
+  border: 1.5px solid var(--color-vivid-chip-border);
+}
+
+.agent-orb-ring-outer {
+  inset: 0;
+  border-style: dashed;
+  animation: agent-spin 14s linear infinite;
+}
+
+.agent-orb-ring-inner {
+  inset: 16%;
+  border-color: transparent;
+  border-top-color: var(--color-vivid-ink);
+  border-right-color: var(--color-vivid-chip-border);
+  animation: agent-spin 2400ms linear infinite reverse;
+}
+
+.agent-orb-orbit {
+  inset: 6%;
+  animation: agent-spin 5s linear infinite;
+}
+
+.agent-orb-orbit-2 {
+  inset: 22%;
+  animation-duration: 3600ms;
+  animation-direction: reverse;
+}
+
+.agent-orb-orbit-3 {
+  inset: -2%;
+  animation-duration: 8s;
+  animation-delay: -2s;
+}
+
+.agent-orb-particle {
+  position: absolute;
+  top: -4px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-vivid-ink);
+  box-shadow: 0 0 12px var(--color-vivid-ink);
+}
+
+.agent-orb-orbit-2 .agent-orb-particle {
+  width: 6px;
+  height: 6px;
+  background: var(--color-accent-soft);
+  box-shadow: 0 0 10px var(--color-accent-soft);
+}
+
+.agent-orb-orbit-3 .agent-orb-particle {
+  width: 5px;
+  height: 5px;
+  background: var(--color-accent-pink);
+  box-shadow: 0 0 10px var(--color-accent-pink);
+}
+
+@keyframes agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes agent-breathe {
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes agent-glow {
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+/* ---------- Stage list ---------- */
+.progress-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: stage;
+}
+
+.progress-stages li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "icon name"
+    "icon state";
+  column-gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+  border: var(--border-hairline);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  transition:
+    border-color var(--duration-color) var(--ease-color),
+    background-color var(--duration-color) var(--ease-color),
+    color var(--duration-color) var(--ease-color);
+}
+
+.progress-stages li > * {
+  position: relative;
+  z-index: 1;
+}
+
+.progress-stages li > svg {
+  grid-area: icon;
+  width: 22px;
+  height: 22px;
+}
+
+.progress-stage-name {
+  grid-area: name;
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+}
+
+.progress-stage-state {
+  grid-area: state;
+  font-size: var(--text-small);
+}
+
+.progress-stages li[data-state="completed"] {
+  border-color: var(--color-accent);
+}
+
+.progress-stages li[data-state="completed"] > svg {
+  color: var(--color-accent-text);
+  animation: stage-pop var(--duration-reveal) var(--ease-out-expo) both;
+}
+
+.progress-stages li[data-state="running"] {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-card);
+}
+
+.progress-stages li[data-state="running"] > svg {
+  color: var(--color-accent-text);
+  animation: agent-spin 1100ms linear infinite;
+}
+
+.progress-stages li[data-state="running"] .progress-stage-state {
+  color: var(--color-accent-text);
+}
+
+/* A soft light sweeps across the running stage. */
+.progress-stages li[data-state="running"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    var(--color-surface-tint) 45%,
+    transparent 70%
+  );
+  opacity: 0.6;
+  pointer-events: none;
+  animation: stage-shimmer 1800ms ease-in-out infinite;
+}
+
+.progress-stages li[data-state="failed"] {
+  border-color: var(--color-danger);
+}
+
+.progress-stages li[data-state="failed"] > svg {
+  color: var(--color-danger);
+}
+
+@keyframes stage-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes stage-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- Counters and notices ---------- */
+.progress-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.progress-sources div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 180px;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-surface-tint);
+}
+
+.progress-sources dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-label);
+}
+
+.progress-sources dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 28px;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-pending,
+.progress-completed {
+  color: var(--color-ink-muted);
+}
+
+.progress-failure,
+.progress-connection-notice {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-danger-tint);
+}
+
+/* Reduced motion: everything stands still and the information stays. */
+@media (prefers-reduced-motion: reduce) {
+  .progress-agent-panel *,
+  .progress-stages li,
+  .progress-stages li > svg,
+  .progress-stages li::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .progress-stages li[data-state="running"]::after {
+    display: none;
+  }
+
+  .agent-scan span {
+    width: 100%;
+    opacity: 0.4;
+  }
+}

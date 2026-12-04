@@ -168,7 +168,16 @@ describe("ResultsDashboard completed", () => {
     const counts = screen.getByRole("region", { name: "Counts" });
     expect(within(counts).getByText("Competitors").nextSibling?.textContent).toBe("2");
     expect(within(counts).getByText("Verified claims").nextSibling?.textContent).toBe("5");
-    expect(screen.getByText("Recurring, observed in 4 independent sources")).toBeTruthy();
+    const sources = screen.getByRole("link", {
+      name: "Found in 4 independent sources: Shift handover errors",
+    });
+    expect(sources.getAttribute("href")).toBe(
+      `/research/${SESSION}/evidence?painPointId=${uuid(1)}`,
+    );
+    expect(screen.getByText("Notes get lost.")).toBeTruthy();
+    expect(screen.queryByText("Confidence")).toBeNull();
+    expect(screen.queryByText("Validation status")).toBeNull();
+    expect(within(counts).getByText("Confirmed pain points").nextSibling?.textContent).toBe("1");
     expect(screen.getByRole("article", { name: "HandoverPad" })).toBeTruthy();
     expect(screen.getByRole("article", { name: "RoundsBoard" })).toBeTruthy();
     expect(screen.queryByText(/Preliminary, not fully audited/)).toBeNull();
@@ -210,13 +219,62 @@ describe("ResultsDashboard completed", () => {
         .fn()
         .mockResolvedValue(respond(overview("completed", { painPoints: [], counts: emptyCounts }))),
     );
-    await screen.findByText("Not enough evidence");
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
     expect(screen.getByRole("link", { name: "Start a new research" }).getAttribute("href")).toBe(
       "/discover",
     );
     expect(screen.queryByRole("article")).toBeNull();
   });
 
+  it("shows only validated pain points and hides weak and candidate ones", async () => {
+    const base = overview("completed");
+    const validated = base.painPoints[0]!;
+    const unconfirmed = (n: number, status: "weak" | "candidate", title: string) => ({
+      painPoint: {
+        ...validated.painPoint,
+        painPointId: uuid(n),
+        title,
+        independentSourceCount: 1,
+        validationStatus: status,
+      },
+      opportunities: [],
+    });
+    renderDashboard(
+      vi.fn().mockResolvedValue(
+        respond(
+          overview("completed", {
+            painPoints: [
+              validated,
+              unconfirmed(2, "weak", "Lock-in"),
+              unconfirmed(3, "candidate", "Fees"),
+            ],
+          }),
+        ),
+      ),
+    );
+    await screen.findByRole("heading", { name: "Shift handover errors" });
+    expect(screen.queryByRole("heading", { name: "Lock-in" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Fees" })).toBeNull();
+    const counts = screen.getByRole("region", { name: "Counts" });
+    expect(within(counts).getByText("Confirmed pain points").nextSibling?.textContent).toBe("1");
+  });
+  it("shows the honest empty state when no pain point was validated", async () => {
+    const base = overview("completed");
+    const weak = {
+      painPoint: {
+        ...base.painPoints[0]!.painPoint,
+        independentSourceCount: 1,
+        validationStatus: "weak",
+      },
+      opportunities: [],
+    };
+    renderDashboard(
+      vi.fn().mockResolvedValue(respond(overview("completed", { painPoints: [weak] as never }))),
+    );
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
+    expect(screen.queryByRole("heading", { name: "Shift handover errors" })).toBeNull();
+    expect(screen.queryByText(/Found in 1 independent source/)).toBeNull();
+  });
   it("uses the handed-over response without a new request, and one request per retry after an error", async () => {
     const getResults = vi.fn().mockResolvedValue(respond(overview("completed")));
     const { rerender } = renderDashboard(getResults, {

@@ -2,6 +2,7 @@
 
 import type { OwnershipHint } from "../../lib/hint-store";
 import { remainingTimeText } from "../progress/progress-model.ts";
+import "./anonymous-expiry-notice.css";
 
 export interface AnonymousExpiryNoticeProps {
   /** The Ownership_Hint of the session; the notice shows only for an `anonymous` hint. */

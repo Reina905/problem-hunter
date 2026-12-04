@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { VALIDATION_STATUSES } from "@problem-hunter/contracts";
 import type { PainPointSummary } from "@problem-hunter/contracts";
 import { KindMarker } from "../../components/labels/KindMarker";
 import { PageHeading } from "../../components/shell/PageHeading";
@@ -16,16 +15,21 @@ import { useAuth } from "../auth/AuthProvider";
 import { SessionGate } from "../research-session/SessionGate";
 import { requestWithSessionIdentity } from "../research-session/session-identity";
 import {
+  INSUFFICIENT_EVIDENCE_EXPLANATION,
+  INSUFFICIENT_EVIDENCE_TITLE,
+  independentSourcesText,
+  painPointSourcesHref,
+} from "../results/results-model";
+import "../results/results.css";
+import {
   FREQUENCY_LABELS,
   INTENSITY_LEVEL_LABELS,
   VALIDATION_LABELS,
-  filterByValidation,
+  confirmedOnly,
   painPointHref,
-  parseFrequencySort,
-  parseValidationFilter,
-  sortByFrequency,
-  type FrequencySort,
-  type ValidationFilter,
+  parseSourceSort,
+  sortBySources,
+  type SourceSort,
 } from "./pain-point-model";
 
 export interface PainPointExplorerProps {
@@ -73,8 +77,7 @@ export function PainPointFacts({ painPoint }: { readonly painPoint: PainPointSum
 
 function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
   const { signedIn } = useAuth();
-  const [filter, setFilter] = useState<ValidationFilter>("all");
-  const [sort, setSort] = useState<FrequencySort>("none");
+  const [sort, setSort] = useState<SourceSort>("none");
   const { state, retry } = useApiResource(
     (signal) =>
       requestWithSessionIdentity(
@@ -83,75 +86,69 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
         hints,
         signedIn,
       ),
-    { key: sessionId, isEmpty: (envelope) => envelope.data.painPoints.length === 0 },
+    {
+      key: sessionId,
+      isEmpty: (envelope) => confirmedOnly(envelope.data.painPoints).length === 0,
+    },
   );
   if (state.status === "loading") return <ViewState state="loading" label="Loading pain points" />;
   if (state.status === "error")
     return <ViewState state="error" error={state.error} onRetry={retry} />;
   if (state.status === "empty") {
     return (
-      <ViewState
-        state="empty"
-        title="No pain points yet"
-        explanation="This research did not find a problem that the evidence supports."
-        next={{ label: "Back to the research", href: `/research/${sessionId}` }}
-      />
+      <div className="results-dashboard">
+        <ViewState
+          state="empty"
+          title={INSUFFICIENT_EVIDENCE_TITLE}
+          explanation={INSUFFICIENT_EVIDENCE_EXPLANATION}
+          next={{ label: "Back to the research", href: `/research/${sessionId}` }}
+        />
+      </div>
     );
   }
-  const all = state.data.data.painPoints;
-  const visible = sortByFrequency(filterByValidation(all, filter), sort);
+  const confirmed = confirmedOnly(state.data.data.painPoints);
+  const visible = sortBySources(confirmed, sort);
   return (
-    <>
-      <p>
+    <div className="results-dashboard pain-point-list-view">
+      <div className="pain-point-toolbar">
+        <p role="status">
+          {confirmed.length} confirmed {confirmed.length === 1 ? "pain point" : "pain points"}
+        </p>
         <label>
-          Validation status{" "}
-          <select
-            value={filter}
-            onChange={(event) => setFilter(parseValidationFilter(event.target.value))}
-          >
-            <option value="all">All statuses</option>
-            {VALIDATION_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {VALIDATION_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Sort by observed frequency{" "}
-          <select
-            value={sort}
-            onChange={(event) => setSort(parseFrequencySort(event.target.value))}
-          >
+          Sort by independent sources{" "}
+          <select value={sort} onChange={(event) => setSort(parseSourceSort(event.target.value))}>
             <option value="none">Original order</option>
-            <option value="most">Most frequent first</option>
-            <option value="least">Least frequent first</option>
+            <option value="most">Most sources first</option>
+            <option value="least">Fewest sources first</option>
           </select>
         </label>
+      </div>
+      <ul className="pain-point-list">
+        {visible.map((painPoint) => (
+          <li key={painPoint.painPointId}>
+            <article className="results-pain-point" aria-label={painPoint.title}>
+              <h2 dir="auto">
+                <Link href={painPointHref(sessionId, painPoint.painPointId)}>
+                  {painPoint.title}
+                </Link>
+              </h2>
+              <p className="results-pain-point-description" dir="auto">
+                {painPoint.description}
+              </p>
+              <p className="results-pain-point-sources">
+                <Link href={painPointSourcesHref(sessionId, painPoint.painPointId)}>
+                  {independentSourcesText(painPoint.independentSourceCount)}
+                  <span className="visually-hidden">: {painPoint.title}</span>
+                </Link>
+              </p>
+            </article>
+          </li>
+        ))}
+      </ul>
+      <p>
+        <Link href={`/research/${sessionId}`}>Back to the research</Link>
       </p>
-      <p role="status">
-        Showing {visible.length} of {all.length} pain points
-      </p>
-      {visible.length === 0 ? (
-        <p>No pain point has this validation status.</p>
-      ) : (
-        <ul className="pain-point-list">
-          {visible.map((painPoint) => (
-            <li key={painPoint.painPointId}>
-              <article aria-label={painPoint.title}>
-                <h2 dir="auto">
-                  <Link href={painPointHref(sessionId, painPoint.painPointId)}>
-                    {painPoint.title}
-                  </Link>
-                </h2>
-                <p dir="auto">{painPoint.description}</p>
-                <PainPointFacts painPoint={painPoint} />
-              </article>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    </div>
   );
 }
 
@@ -159,20 +156,26 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
 export function PainPointExplorer({ sessionId, api, hints }: PainPointExplorerProps) {
   const services = useAppServices({ api, hints });
   return (
-    <div className="pain-point-explorer">
-      <PageHeading>Pain points</PageHeading>
-      {isUuid(sessionId) ? (
-        <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
-          <List sessionId={sessionId} api={services.api} hints={services.hints} />
-        </SessionGate>
-      ) : (
-        <ViewState
-          state="unavailable"
-          title="Research not found"
-          explanation="We could not find that, or you do not have access to it."
-          next={{ label: "Discover a problem", href: "/discover" }}
-        />
-      )}
+    <div className="page-shell pain-point-explorer">
+      <section className="page-hero" data-surface="dark">
+        <span className="page-eyebrow">Confirmed problems</span>
+        <PageHeading>Pain points</PageHeading>
+        <p>Each problem here is described by at least two independent sources.</p>
+      </section>
+      <div className="page-card page-card-wide">
+        {isUuid(sessionId) ? (
+          <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
+            <List sessionId={sessionId} api={services.api} hints={services.hints} />
+          </SessionGate>
+        ) : (
+          <ViewState
+            state="unavailable"
+            title="Research not found"
+            explanation="We could not find that, or you do not have access to it."
+            next={{ label: "Discover a problem", href: "/discover" }}
+          />
+        )}
+      </div>
     </div>
   );
 }

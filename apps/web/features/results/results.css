@@ -1,0 +1,296 @@
+/* Results_Dashboard, in the same card language as the landing and library pages. */
+.results-dashboard {
+  display: grid;
+  gap: var(--space-7);
+}
+
+.results-dashboard h2 {
+  margin-bottom: var(--space-4);
+}
+
+.results-dashboard h3 {
+  font-size: 17px;
+}
+
+/* Configuration and counts: label above value, in soft tiles. */
+.results-configuration dl,
+.results-counts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.results-configuration dl div,
+.results-counts dl div {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-surface-tint);
+}
+
+.results-configuration dt,
+.results-counts dt {
+  color: var(--color-ink-muted);
+  font-size: var(--text-label);
+}
+
+.results-configuration dd,
+.results-counts dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+}
+
+.results-counts dd {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-counts h3 {
+  margin: var(--space-5) 0 var(--space-3);
+}
+
+.results-audience {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.results-audience h2 {
+  margin-bottom: 0;
+}
+
+.results-audience ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results-audience li {
+  padding: 4px 12px;
+  border: var(--border-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--text-label);
+}
+
+/* Pain points: one card each, the source fact as a pill link. */
+.results-pain-points > article + article {
+  margin-top: var(--space-5);
+}
+
+.results-pain-point {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-card);
+  animation: results-rise var(--duration-reveal) var(--ease-out-expo) both;
+}
+
+.results-pain-point h3 a {
+  color: var(--color-ink);
+  font-size: 20px;
+  text-decoration: none;
+}
+
+.results-pain-point h3 a:hover {
+  color: var(--color-accent-text);
+}
+
+.results-pain-point-description {
+  color: var(--color-ink-muted);
+  max-width: 70ch;
+}
+
+.results-pain-point-sources a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition:
+    background-color var(--duration-color) var(--ease-color),
+    color var(--duration-color) var(--ease-color);
+}
+
+.results-pain-point-sources a::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.results-pain-point-sources a:hover {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.results-pain-point > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results-limitations ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--color-ink-muted);
+}
+
+.results-navigation ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results-navigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 10px 18px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink);
+  font-size: var(--text-label);
+  text-decoration: none;
+  transition: border-color var(--duration-color) var(--ease-color);
+}
+
+.results-navigation a:hover {
+  border-color: var(--color-accent);
+}
+
+.results-partial-banner {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-danger-tint);
+}
+
+.results-audit-disclaimer {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+/* The honest empty state: centered, calm, one clear next step. */
+.results-dashboard .view-state-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-5);
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-tint);
+  text-align: center;
+}
+
+.results-dashboard .view-state-empty h2 {
+  max-width: 28ch;
+  margin: 0;
+  font-size: clamp(22px, 1rem + 1vw, 28px);
+}
+
+.results-dashboard .view-state-empty p {
+  max-width: 60ch;
+  color: var(--color-ink-muted);
+}
+
+.results-dashboard .view-state-empty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  margin-top: var(--space-2);
+  padding: 10px 22px;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-hero);
+  color: var(--color-vivid-ink);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+@keyframes results-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results-pain-point {
+    animation: none;
+  }
+}
+
+/* Pain point explorer list: same cards as the results page. */
+.pain-point-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pain-point-toolbar p {
+  color: var(--color-ink-muted);
+}
+
+.pain-point-toolbar select {
+  min-height: var(--touch-target);
+  margin-left: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.pain-point-list {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pain-point-list .results-pain-point h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.pain-point-list .results-pain-point h2 a {
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.pain-point-list .results-pain-point h2 a:hover {
+  color: var(--color-accent-text);
+}

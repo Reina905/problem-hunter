@@ -1,0 +1,28 @@
+.anonymous-expiry-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-surface-tint);
+}
+
+.anonymous-expiry-notice p {
+  flex: 1 1 360px;
+  color: var(--color-ink-muted);
+}
+
+.anonymous-expiry-notice button {
+  min-height: var(--touch-target);
+  padding: 10px 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-hero);
+  color: var(--color-vivid-ink);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}

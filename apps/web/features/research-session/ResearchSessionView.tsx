@@ -121,6 +121,17 @@ function Session({
   );
 }
 
+/** The same header band as Discover and Library. */
+function ResearchHero() {
+  return (
+    <section className="page-hero" data-surface="dark">
+      <span className="page-eyebrow">Four agents, real sources</span>
+      <PageHeading>Research</PageHeading>
+      <p>Follow the agents while they research, then explore the problems they confirmed.</p>
+    </section>
+  );
+}
+
 /**
  * `/research/<sessionId>`: the Progress_Experience while the session is active,
  * then the Results_Dashboard in the same place without a reload (Requirement 13.7).
@@ -135,27 +146,31 @@ export function ResearchSessionView({
   const services = useAppServices({ api, hints });
   if (!isUuid(sessionId)) {
     return (
-      <div className="research-session">
-        <PageHeading>Research</PageHeading>
-        <ViewState
-          state="unavailable"
-          title="Research not found"
-          explanation="We could not find that, or you do not have access to it."
-          next={{ label: "Discover a problem", href: "/discover" }}
-        />
+      <div className="page-shell research-session">
+        <ResearchHero />
+        <div className="page-card page-card-wide">
+          <ViewState
+            state="unavailable"
+            title="Research not found"
+            explanation="We could not find that, or you do not have access to it."
+            next={{ label: "Discover a problem", href: "/discover" }}
+          />
+        </div>
       </div>
     );
   }
   return (
-    <div className="research-session">
-      <PageHeading>Research</PageHeading>
-      <Session
-        sessionId={sessionId}
-        api={services.api}
-        hints={services.hints}
-        {...(realtime === undefined ? {} : { realtime })}
-        {...(runtime === undefined ? {} : { runtime })}
-      />
+    <div className="page-shell research-session">
+      <ResearchHero />
+      <div className="page-card page-card-wide">
+        <Session
+          sessionId={sessionId}
+          api={services.api}
+          hints={services.hints}
+          {...(realtime === undefined ? {} : { realtime })}
+          {...(runtime === undefined ? {} : { runtime })}
+        />
+      </div>
     </div>
   );
 }

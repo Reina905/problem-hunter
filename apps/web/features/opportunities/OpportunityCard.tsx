@@ -3,6 +3,7 @@ import type { OpportunityCard as OpportunityCardData } from "@problem-hunter/con
 import { StatusBadge } from "../../components/labels/StatusBadge";
 import { SOURCE_TYPE_LABELS } from "../../components/source-link/SourceLink";
 import { opportunityEvidenceHref, opportunityHref, PRELIMINARY_MARKER } from "./opportunity-model";
+import "./opportunity-card.css";
 
 export interface OpportunityCardProps {
   readonly sessionId: string;

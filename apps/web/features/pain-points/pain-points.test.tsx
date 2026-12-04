@@ -15,7 +15,7 @@ vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
 
 import { PainPointDetailView } from "./PainPointDetailView";
 import { PainPointExplorer } from "./PainPointExplorer";
-import { filterByValidation, sortByFrequency } from "./pain-point-model";
+import { confirmedOnly, sortBySources } from "./pain-point-model";
 
 const SESSION = "0b6f1c1e-3c1a-4f55-9a8e-6d2f4a1b9c77";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -71,20 +71,22 @@ function renderList(getResults: ReturnType<typeof vi.fn>) {
   );
 }
 
+const EMPTY_TITLE = "We couldn't confirm any problem with enough independent sources.";
+
 describe("pain-point model", () => {
   const items = [
-    summary(1, { observedFrequency: "isolated", validationStatus: "weak" }),
-    summary(2, { observedFrequency: "widespread" }),
-    summary(3, { observedFrequency: "recurring" }),
+    summary(1, { independentSourceCount: 1, validationStatus: "weak" }),
+    summary(2, { independentSourceCount: 5 }),
+    summary(3, { independentSourceCount: 2 }),
   ];
-  it("filters by validation status and sorts by frequency without mutating", () => {
-    expect(filterByValidation(items, "weak").map((i) => i.title)).toEqual(["Pain 1"]);
-    expect(sortByFrequency(items, "most").map((i) => i.title)).toEqual([
+  it("keeps only validated pain points and sorts by source count without mutating", () => {
+    expect(confirmedOnly(items).map((i) => i.title)).toEqual(["Pain 2", "Pain 3"]);
+    expect(sortBySources(items, "most").map((i) => i.title)).toEqual([
       "Pain 2",
       "Pain 3",
       "Pain 1",
     ]);
-    expect(sortByFrequency(items, "least").map((i) => i.title)).toEqual([
+    expect(sortBySources(items, "least").map((i) => i.title)).toEqual([
       "Pain 1",
       "Pain 3",
       "Pain 2",
@@ -94,42 +96,62 @@ describe("pain-point model", () => {
 });
 
 describe("PainPointExplorer", () => {
-  it("labels intensity as an AI estimate and words frequency as an observation", async () => {
+  it("shows a validated pain point with its description and one link to its sources", async () => {
     const getResults = vi.fn().mockReturnValue(envelope({ painPoints: [summary(1)] }));
     renderList(getResults);
     await screen.findByRole("heading", { name: "Pain 1" });
-    expect(screen.getByText("AI estimate")).toBeTruthy();
-    expect(screen.getByText("Recurring in the collected sources")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Pain 1" }).getAttribute("href")).toBe(
       `/research/${SESSION}/pain-points/${uuid(1)}`,
     );
+    expect(screen.getByText("Description 1")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Found in 3 independent sources: Pain 1" })
+        .getAttribute("href"),
+    ).toBe(`/research/${SESSION}/evidence?painPointId=${uuid(1)}`);
+    for (const removed of ["Confidence", "Validation status", "Observed frequency"]) {
+      expect(screen.queryByText(removed)).toBeNull();
+    }
   });
-
-  it("filters and sorts the loaded list in the browser with one request", async () => {
+  it("hides weak and candidate pain points and sorts in the browser with one request", async () => {
     const getResults = vi.fn().mockReturnValue(
       envelope({
         painPoints: [
-          summary(1, { observedFrequency: "isolated", validationStatus: "weak" }),
-          summary(2, { observedFrequency: "widespread" }),
+          summary(1, { independentSourceCount: 1, validationStatus: "weak" }),
+          summary(2, { independentSourceCount: 2 }),
+          summary(3, { independentSourceCount: 1, validationStatus: "candidate" }),
+          summary(4, { independentSourceCount: 6 }),
         ],
       }),
     );
     renderList(getResults);
-    await screen.findByText("Showing 2 of 2 pain points");
-    fireEvent.change(screen.getByLabelText(/Sort by observed frequency/), {
+    await screen.findByText("2 confirmed pain points");
+    expect(screen.queryByRole("heading", { name: "Pain 1" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Pain 3" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Sort by independent sources/), {
       target: { value: "most" },
     });
     const titles = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles().filter((t) => t?.startsWith("Pain"))).toEqual(["Pain 2", "Pain 1"]);
-    fireEvent.change(screen.getByLabelText(/Validation status/), { target: { value: "weak" } });
-    expect(screen.getByText("Showing 1 of 2 pain points")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Pain 2" })).toBeNull();
+    expect(titles().filter((t) => t?.startsWith("Pain"))).toEqual(["Pain 4", "Pain 2"]);
     expect(getResults).toHaveBeenCalledTimes(1);
   });
-
-  it("shows the empty state", async () => {
+  it("shows the honest empty state when nothing was returned", async () => {
     renderList(vi.fn().mockReturnValue(envelope({ painPoints: [] })));
-    await screen.findByText("No pain points yet");
+    await screen.findByText(EMPTY_TITLE);
+  });
+  it("shows the honest empty state when no pain point was validated", async () => {
+    renderList(
+      vi.fn().mockReturnValue(
+        envelope({
+          painPoints: [summary(1, { independentSourceCount: 1, validationStatus: "weak" })],
+        }),
+      ),
+    );
+    await screen.findByText(EMPTY_TITLE);
+    expect(screen.queryByRole("heading", { name: "Pain 1" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Back to the research" }).getAttribute("href")).toBe(
+      `/research/${SESSION}`,
+    );
   });
 });
 

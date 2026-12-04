@@ -1,10 +1,8 @@
 import {
   AUDIT_STATUSES,
   type AuditStatus,
-  type ObservedFrequency,
   type ResearchConfiguration,
   type ResultsOverview,
-  type ValidationStatus,
 } from "@problem-hunter/contracts";
 import { STATUS_BADGES } from "../../components/labels/label-tables";
 import { DISCOVER_LANGUAGES } from "../discover/languages";
@@ -15,9 +13,10 @@ export const AUDIT_DISCLAIMER =
 
 export const PARTIAL_RESULTS_NOTE = "The findings shown are partial and not fully audited.";
 
-export const INSUFFICIENT_EVIDENCE_TITLE = "Not enough evidence";
+export const INSUFFICIENT_EVIDENCE_TITLE =
+  "We couldn't confirm any problem with enough independent sources.";
 export const INSUFFICIENT_EVIDENCE_EXPLANATION =
-  "The research finished, but the evidence collected did not support any pain point. No findings are shown rather than inventing them.";
+  "A problem is shown only when at least two independent sources describe it. Nothing met that bar, so nothing is shown rather than guessing. A broader audience or region may find more.";
 
 export const UNAVAILABLE_TITLE = "Research not found";
 export const UNAVAILABLE_EXPLANATION = "We could not find that, or you do not have access to it.";
@@ -60,9 +59,13 @@ export interface CountRow {
   readonly value: number;
 }
 
-export function countRows(counts: ResultsOverview["counts"]): readonly CountRow[] {
+/** `confirmedPainPoints` is the number of validated pain points shown on the page. */
+export function countRows(
+  counts: ResultsOverview["counts"],
+  confirmedPainPointCount: number,
+): readonly CountRow[] {
   return [
-    { label: "Pain points", value: counts.painPoints },
+    { label: "Confirmed pain points", value: confirmedPainPointCount },
     { label: "Competitors", value: counts.competitors },
     { label: "Opportunities", value: counts.opportunities },
   ];
@@ -94,17 +97,20 @@ export function limitationStageName(stage: string): string {
     : "another stage";
 }
 
-/** Frequency is worded as an observation in sources, never as customers or market size (Requirement 15.3). */
-export function observedFrequencyText(frequency: ObservedFrequency, sourceCount: number): string {
-  const sources = `${sourceCount} independent ${sourceCount === 1 ? "source" : "sources"}`;
-  return `${frequency.charAt(0).toUpperCase()}${frequency.slice(1)}, observed in ${sources}`;
+/**
+ * Only validated pain points are findings: they rest on at least two independent sources.
+ * Candidate and weak ones stay in the evidence explorer but are not presented as results.
+ */
+export function confirmedPainPoints(
+  entries: ResultsOverview["painPoints"],
+): ResultsOverview["painPoints"] {
+  return entries.filter((entry) => entry.painPoint.validationStatus === "validated");
 }
 
-export const VALIDATION_STATUS_TEXT: Readonly<Record<ValidationStatus, string>> = {
-  candidate: "Candidate",
-  validated: "Validated",
-  weak: "Weak",
-};
+/** The one fact shown for a pain point. Counts sources, never customers (Requirement 15.3). */
+export function independentSourcesText(sourceCount: number): string {
+  return `Found in ${sourceCount} independent ${sourceCount === 1 ? "source" : "sources"}`;
+}
 
 export const EXPLORER_LINKS = [
   { segment: "pain-points", label: "Pain point explorer" },

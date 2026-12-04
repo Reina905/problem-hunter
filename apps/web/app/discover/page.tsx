@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeading } from "../../components/shell/PageHeading";
 import { DiscoverForm } from "../../features/discover/DiscoverForm";
+import { AGENTS } from "../../features/landing/landing-content";
 
 export const metadata: Metadata = {
   title: "Discover a problem | Problem Hunter",
@@ -18,6 +19,18 @@ export default function DiscoverPage() {
       <div className="page-card">
         <DiscoverForm />
       </div>
+      <section className="discover-next" aria-labelledby="discover-next-title">
+        <h2 id="discover-next-title">What happens next</h2>
+        <ol>
+          {AGENTS.map((agent, index) => (
+            <li key={agent.name}>
+              <span className="discover-next-step">Step {index + 1}</span>
+              <h3>{agent.name}</h3>
+              <p>{agent.role}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }

@@ -286,7 +286,10 @@ const CASES: readonly ViewCase[] = [
     name: "Pain_Point_Explorer",
     loadingLabel: "Loading pain points",
     success: envelope({ painPoints: [painSummary] }),
-    empty: { result: envelope({ painPoints: [] }), title: "No pain points yet" },
+    empty: {
+      result: envelope({ painPoints: [] }),
+      title: "We couldn't confirm any problem with enough independent sources.",
+    },
     expectSuccess: () => screen.findByRole("heading", { name: "Pain 1" }),
     mount(respond) {
       const getResults = counted(respond);
@@ -478,7 +481,7 @@ const CASES: readonly ViewCase[] = [
           data: { ...resultsOverview, painPoints: [], counts: emptyCounts },
         },
       },
-      title: "Not enough evidence",
+      title: "We couldn't confirm any problem with enough independent sources.",
     },
     // 401 and 404 show the unavailable state of Requirement 14.10 with the shared message.
     errorExceptions: { not_found: "unavailable", authentication: "unavailable" },
