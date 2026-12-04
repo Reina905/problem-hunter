@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import type { ProgressView, ResultsOverview } from "@problem-hunter/contracts";
+import { Icon } from "../../components/icons/Icon";
 import { KindMarker } from "../../components/labels/KindMarker";
 import { Legend } from "../../components/labels/Legend";
 import { ViewState } from "../../components/view-state/ViewState";
@@ -29,6 +30,8 @@ import {
   explorerHref,
   hasPersistedFindings,
   independentSourcesText,
+  PAIN_POINTS_HEADING,
+  solutionsLabel,
   limitationStageName,
   painPointHref,
   painPointSourcesHref,
@@ -152,14 +155,20 @@ function PainPoints({
   readonly preliminary: boolean;
 }) {
   return (
-    <section className="results-pain-points" aria-label="Pain points and opportunities">
-      <h2>Pain points and opportunities</h2>
+    <section className="results-pain-points" aria-label={PAIN_POINTS_HEADING}>
+      <h2>{PAIN_POINTS_HEADING}</h2>
+      <p className="results-pain-points-intro">
+        Each card is a problem the research confirmed. Under it are the ideas to solve it.
+      </p>
       {entries.map(({ painPoint, opportunities }) => (
         <article
           key={painPoint.painPointId}
           className="results-pain-point"
           aria-label={painPoint.title}
         >
+          <p className="results-problem-tag">
+            <Icon id="stage-discovery" size={14} /> Problem
+          </p>
           <h3 dir="auto">
             <Link href={painPointHref(sessionId, painPoint.painPointId)}>{painPoint.title}</Link>
           </h3>
@@ -172,17 +181,26 @@ function PainPoints({
               <span className="visually-hidden">: {painPoint.title}</span>
             </Link>
           </p>
-          {opportunities.length === 0 ? (
-            <p>No opportunity was generated for this pain point.</p>
-          ) : (
-            <ul aria-label={`Opportunities for ${painPoint.title}`}>
-              {opportunities.map((card) => (
-                <li key={card.opportunityId}>
-                  <OpportunityCard sessionId={sessionId} card={card} preliminary={preliminary} />
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="results-solutions">
+            <p className="results-solutions-label">
+              <Icon id="stage-opportunity" size={16} />
+              {solutionsLabel(opportunities.length)}
+            </p>
+            {opportunities.length === 0 ? null : (
+              <ul aria-label={`Ideas to solve: ${painPoint.title}`}>
+                {opportunities.map((card, index) => (
+                  <li key={card.opportunityId}>
+                    <OpportunityCard
+                      sessionId={sessionId}
+                      card={card}
+                      preliminary={preliminary}
+                      solutionNumber={index + 1}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </article>
       ))}
     </section>

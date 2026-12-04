@@ -2,7 +2,6 @@
 .opportunity-card {
   display: grid;
   gap: var(--space-2);
-  height: 100%;
   padding: var(--space-5);
   border: var(--border-hairline);
   border-radius: var(--radius-inner-lg);
@@ -56,4 +55,9 @@
   .opportunity-card:hover {
     transform: none;
   }
+}
+
+/* Inside a grid row, cards stretch to the tallest one. */
+.results-pain-point .opportunity-card {
+  height: 100%;
 }

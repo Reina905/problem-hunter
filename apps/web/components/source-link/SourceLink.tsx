@@ -4,6 +4,7 @@ import {
   type SourceAccessibility,
   type SourceType,
 } from "@problem-hunter/contracts";
+import "../labels/labels.css";
 
 export interface SourceLinkProps {
   readonly url: string;

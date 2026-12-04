@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ClaimView, OpportunityDetail, SourceRef } from "@problem-hunter/contracts";
 import { KindMarker } from "../../components/labels/KindMarker";
 import { StatusBadge } from "../../components/labels/StatusBadge";
 import { SourceLink } from "../../components/source-link/SourceLink";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
 import { useAppServices } from "../../hooks/use-app-services";
@@ -177,11 +177,18 @@ function OpportunityContent({
   const sources = collectSources(detail);
   return (
     <article className="opportunity-page">
-      <PageHeading>{detail.name}</PageHeading>
-      <p>
-        <StatusBadge status={detail.auditStatus} /> <a href="#audit">Audit view</a>{" "}
-        <a href="#legend">Legend</a>{" "}
-        <Link href={`/research/${sessionId}/evidence?opportunityId=${opportunityId}`}>
+      <p className="opportunity-overview">
+        <StatusBadge status={detail.auditStatus} />{" "}
+        <a className="research-pill" href="#audit">
+          Audit view
+        </a>{" "}
+        <a className="research-pill" href="#legend">
+          Legend
+        </a>{" "}
+        <Link
+          className="research-pill"
+          href={`/research/${sessionId}/evidence?opportunityId=${opportunityId}`}
+        >
           Evidence for this opportunity
         </Link>
       </p>
@@ -315,7 +322,13 @@ function OpportunityContent({
   );
 }
 
-function OpportunityBody({ sessionId, opportunityId, api, hints }: Required<OpportunityPageProps>) {
+function OpportunityBody({
+  sessionId,
+  opportunityId,
+  api,
+  hints,
+  onName,
+}: Required<OpportunityPageProps> & { readonly onName: (name: string) => void }) {
   const { signedIn } = useAuth();
   const { state, retry } = useApiResource(
     (signal) =>
@@ -328,6 +341,11 @@ function OpportunityBody({ sessionId, opportunityId, api, hints }: Required<Oppo
       ),
     { key: `${sessionId}:${opportunityId}` },
   );
+  const loadedName = state.status === "success" ? state.data.data.name : null;
+  // The page heading sits in the header band above the card, so the name is handed up.
+  useEffect(() => {
+    if (loadedName !== null) onName(loadedName);
+  }, [loadedName, onName]);
   if (state.status === "loading") {
     return <ViewState state="loading" label="Loading the opportunity" />;
   }
@@ -348,14 +366,23 @@ function OpportunityBody({ sessionId, opportunityId, api, hints }: Required<Oppo
 
 export function OpportunityPage(props: OpportunityPageProps) {
   const services = useAppServices({ api: props.api, hints: props.hints });
+  const [name, setName] = useState<string | null>(null);
   return (
-    <SessionGate sessionId={props.sessionId} api={services.api} hints={services.hints}>
-      <OpportunityBody
-        sessionId={props.sessionId}
-        opportunityId={props.opportunityId}
-        api={services.api}
-        hints={services.hints}
-      />
-    </SessionGate>
+    <ResearchPageShell
+      className="opportunity-detail"
+      eyebrow="Opportunity"
+      title={name ?? "Opportunity"}
+      back={{ href: `/research/${props.sessionId}/opportunities`, label: "All opportunities" }}
+    >
+      <SessionGate sessionId={props.sessionId} api={services.api} hints={services.hints}>
+        <OpportunityBody
+          sessionId={props.sessionId}
+          opportunityId={props.opportunityId}
+          api={services.api}
+          hints={services.hints}
+          onName={setName}
+        />
+      </SessionGate>
+    </ResearchPageShell>
   );
 }

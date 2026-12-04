@@ -141,15 +141,6 @@
   color: var(--color-on-accent);
 }
 
-.results-pain-point > ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .results-limitations ul {
   display: grid;
   gap: var(--space-2);
@@ -293,4 +284,84 @@
 
 .pain-point-list .results-pain-point h2 a:hover {
   color: var(--color-accent-text);
+}
+
+/* Problem then solutions: a labeled problem card, a connector line, and numbered idea cards. */
+.results-pain-points-intro {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-5);
+  color: var(--color-ink-muted);
+}
+
+.results-problem-tag,
+.opportunity-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  width: fit-content;
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.results-problem-tag {
+  background: var(--color-stage-1-tint);
+  border: 1px solid var(--color-stage-1);
+  color: var(--color-ink);
+}
+
+.opportunity-card-tag {
+  background: var(--color-stage-4-tint);
+  border: 1px solid var(--color-stage-4);
+  color: var(--color-ink);
+}
+
+.results-solutions {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  padding: var(--space-4) 0 0 var(--space-6);
+  border-top: var(--border-hairline);
+}
+
+/* The connector: a line from the problem down into its solution ideas. */
+.results-solutions::before {
+  content: "";
+  position: absolute;
+  top: var(--space-4);
+  bottom: var(--space-2);
+  left: 10px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(var(--color-stage-1), var(--color-stage-4));
+}
+
+.results-solutions-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+}
+
+.results-solutions > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results-solutions > ul > li + li {
+  margin-top: 0;
+}
+
+.results-solutions .opportunity-card {
+  height: 100%;
+  border-color: var(--color-stage-4);
 }

@@ -1,6 +1,7 @@
 import type { ContentKind } from "@problem-hunter/contracts";
 import { Icon } from "../icons/Icon";
 import { KIND_MARKERS } from "./label-tables.ts";
+import "./labels.css";
 
 export interface KindMarkerProps {
   readonly kind: ContentKind;

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { PainPointSummary } from "@problem-hunter/contracts";
 import { KindMarker } from "../../components/labels/KindMarker";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { SOURCE_TYPE_LABELS } from "../../components/source-link/SourceLink";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
@@ -145,9 +145,6 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
           </li>
         ))}
       </ul>
-      <p>
-        <Link href={`/research/${sessionId}`}>Back to the research</Link>
-      </p>
     </div>
   );
 }
@@ -156,26 +153,25 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
 export function PainPointExplorer({ sessionId, api, hints }: PainPointExplorerProps) {
   const services = useAppServices({ api, hints });
   return (
-    <div className="page-shell pain-point-explorer">
-      <section className="page-hero" data-surface="dark">
-        <span className="page-eyebrow">Confirmed problems</span>
-        <PageHeading>Pain points</PageHeading>
-        <p>Each problem here is described by at least two independent sources.</p>
-      </section>
-      <div className="page-card page-card-wide">
-        {isUuid(sessionId) ? (
-          <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
-            <List sessionId={sessionId} api={services.api} hints={services.hints} />
-          </SessionGate>
-        ) : (
-          <ViewState
-            state="unavailable"
-            title="Research not found"
-            explanation="We could not find that, or you do not have access to it."
-            next={{ label: "Discover a problem", href: "/discover" }}
-          />
-        )}
-      </div>
-    </div>
+    <ResearchPageShell
+      className="pain-point-explorer"
+      eyebrow="Confirmed problems"
+      title="Pain points"
+      subtitle="Each problem here is described by at least two independent sources."
+      back={{ href: `/research/${sessionId}`, label: "Back to the research" }}
+    >
+      {isUuid(sessionId) ? (
+        <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
+          <List sessionId={sessionId} api={services.api} hints={services.hints} />
+        </SessionGate>
+      ) : (
+        <ViewState
+          state="unavailable"
+          title="Research not found"
+          explanation="We could not find that, or you do not have access to it."
+          next={{ label: "Discover a problem", href: "/discover" }}
+        />
+      )}
+    </ResearchPageShell>
   );
 }

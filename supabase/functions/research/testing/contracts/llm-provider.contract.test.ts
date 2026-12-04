@@ -71,7 +71,10 @@ runLLMProviderContractSuite((script: LLMContractScript) => {
   // The adapter retries 503 and 429 twice, so those answers are scripted three times.
   const retried =
     script.kind === "failure" && ["UNAVAILABLE", "RATE_LIMITED"].includes(script.code);
-  const fake = createFakeHttpClient(retried ? [step, step, step] : [step]);
+  // An output that fails the Output_Schema is asked for once more, so outputs are scripted twice.
+  const fake = createFakeHttpClient(
+    retried ? [step, step, step] : script.kind === "output" ? [step, step] : [step],
+  );
   const guarded = createGuardedHttpClient(fake.client, {
     timeoutMs: CONTRACT_TIMEOUT_MS,
     maxResponseBytes: CONTRACT_MAX_RESPONSE_BYTES,

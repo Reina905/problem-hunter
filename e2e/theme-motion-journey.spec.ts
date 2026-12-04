@@ -205,7 +205,9 @@ test.describe("reduced motion", () => {
     ).toBe(0);
 
     // The journey still completes and the results appear in their final state.
-    await expect(page.getByRole("heading", { name: "Pain points and opportunities" })).toBeVisible({
+    await expect(
+      page.getByRole("heading", { name: "Problems and the ideas to solve them" }),
+    ).toBeVisible({
       timeout: 60_000,
     });
     expect(await movingAnimations()).toEqual([]);

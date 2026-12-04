@@ -1,6 +1,7 @@
 import type { AuditStatus } from "@problem-hunter/contracts";
 import { Icon } from "../icons/Icon";
 import { STATUS_BADGES } from "./label-tables.ts";
+import "./labels.css";
 
 export interface StatusBadgeProps {
   /** Shown exactly as received. The badge never derives, upgrades, or omits a status (Requirement 20.6). */

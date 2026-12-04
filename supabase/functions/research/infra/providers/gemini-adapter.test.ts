@@ -334,8 +334,9 @@ describe("Gemini response handling", () => {
     };
   }
 
+  // An output that breaks the schema is asked for once more, so the bad answer is scripted twice.
   async function codeFor(step: ScriptedStep): Promise<ProviderError> {
-    const { adapter } = setup([step]);
+    const { adapter } = setup([step, step]);
     return failureOf(adapter.generate(baseRequest()));
   }
 
@@ -390,6 +391,53 @@ describe("Gemini response handling", () => {
     expect((await codeFor({ json: fixture("gemini-schema-mismatch") })).code).toBe(
       "INVALID_RESPONSE",
     );
+  });
+});
+
+describe("Gemini output repair", () => {
+  const bad = (text: string): ScriptedStep => ({
+    json: { candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }] },
+  });
+  const sentInstruction = (body: string | undefined): string =>
+    (JSON.parse(String(body)) as { systemInstruction: { parts: { text: string }[] } })
+      .systemInstruction.parts[0]!.text;
+
+  it("asks once more with the broken rules and returns the repaired output", async () => {
+    const { fake, adapter } = setup([
+      bad('{"summary":"secret model text","confidence":"high"}'),
+      { json: fixture("gemini-success") },
+    ]);
+    const result = await adapter.generate(baseRequest());
+    expect(result.value).toBeDefined();
+    expect(fake.requests).toHaveLength(2);
+    const first = sentInstruction(fake.requests[0]?.body);
+    const second = sentInstruction(fake.requests[1]?.body);
+    expect(first).not.toContain("previous answer");
+    expect(second).toContain("previous answer was rejected");
+    expect(second).toContain("- confidence:");
+    // The rejected output text is never copied into the next instruction.
+    expect(second).not.toContain("secret model text");
+  });
+
+  it("asks for a shorter answer after MAX_TOKENS", async () => {
+    const { fake, adapter } = setup([
+      { json: fixture("gemini-max-tokens") },
+      { json: fixture("gemini-success") },
+    ]);
+    await adapter.generate(baseRequest());
+    expect(sentInstruction(fake.requests[1]?.body)).toContain("Return fewer items");
+  });
+
+  it("gives up after one repair with INVALID_OUTPUT", async () => {
+    const { fake, adapter } = setup([bad("not json"), bad("still not json")]);
+    expect((await failureOf(adapter.generate(baseRequest()))).code).toBe("INVALID_OUTPUT");
+    expect(fake.requests).toHaveLength(2);
+  });
+
+  it("does not repair a blocked answer", async () => {
+    const { fake, adapter } = setup([{ json: fixture("gemini-blocked") }]);
+    expect((await failureOf(adapter.generate(baseRequest()))).code).toBe("CONTENT_BLOCKED");
+    expect(fake.requests).toHaveLength(1);
   });
 });
 

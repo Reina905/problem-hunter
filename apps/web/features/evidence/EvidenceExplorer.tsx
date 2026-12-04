@@ -11,7 +11,7 @@ import type {
 } from "@problem-hunter/contracts";
 import { Icon, type IconId } from "../../components/icons/Icon";
 import { KindMarker } from "../../components/labels/KindMarker";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { SourceLink } from "../../components/source-link/SourceLink";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
@@ -268,25 +268,37 @@ function EvidenceList({
   );
 }
 
+const EVIDENCE_SUBTITLE =
+  "Every excerpt the agents collected, quoted as found, with the source it came from.";
+
 /** The Evidence_Explorer (Requirements 19.1 to 19.5 and 19.7). */
 export function EvidenceExplorer({ sessionId, query, api, hints }: EvidenceExplorerProps) {
   const services = useAppServices({ api, hints });
   if (!isUuid(sessionId)) {
     return (
-      <div className="evidence-explorer">
-        <PageHeading>Evidence</PageHeading>
+      <ResearchPageShell
+        className="evidence-explorer"
+        eyebrow="Evidence"
+        title="Evidence"
+        subtitle={EVIDENCE_SUBTITLE}
+      >
         <ViewState
           state="unavailable"
           title="Research not found"
           explanation="We could not find that, or you do not have access to it."
           next={{ label: "Discover a problem", href: "/discover" }}
         />
-      </div>
+      </ResearchPageShell>
     );
   }
   return (
-    <div className="evidence-explorer">
-      <PageHeading>Evidence</PageHeading>
+    <ResearchPageShell
+      className="evidence-explorer"
+      eyebrow="Evidence"
+      title="Evidence"
+      subtitle={EVIDENCE_SUBTITLE}
+      back={{ href: `/research/${sessionId}`, label: "Back to the research" }}
+    >
       <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
         <EvidenceList
           sessionId={sessionId}
@@ -295,6 +307,6 @@ export function EvidenceExplorer({ sessionId, query, api, hints }: EvidenceExplo
           hints={services.hints}
         />
       </SessionGate>
-    </div>
+    </ResearchPageShell>
   );
 }

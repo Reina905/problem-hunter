@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { STATUS_BADGES, STATUS_ORDER } from "../../components/labels/label-tables";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
 import { useAppServices } from "../../hooks/use-app-services";
@@ -70,7 +70,10 @@ function Explorer({ sessionId, api, hints }: Required<OpportunityExplorerProps>)
           {PRELIMINARY_MARKER}
         </p>
       ) : null}
-      <p>
+      <div className="research-toolbar">
+        <p role="status">
+          Showing {visible.length} of {data.opportunities.length} opportunities
+        </p>
         <label>
           Audit status{" "}
           <select
@@ -85,10 +88,7 @@ function Explorer({ sessionId, api, hints }: Required<OpportunityExplorerProps>)
             ))}
           </select>
         </label>
-      </p>
-      <p role="status">
-        Showing {visible.length} of {data.opportunities.length} opportunities
-      </p>
+      </div>
       {groups.length === 0 ? (
         <p>No opportunity has this audit status.</p>
       ) : (
@@ -120,8 +120,13 @@ function Explorer({ sessionId, api, hints }: Required<OpportunityExplorerProps>)
 export function OpportunityExplorer({ sessionId, api, hints }: OpportunityExplorerProps) {
   const services = useAppServices({ api, hints });
   return (
-    <div className="opportunity-explorer">
-      <PageHeading>Opportunities</PageHeading>
+    <ResearchPageShell
+      className="opportunity-explorer"
+      eyebrow="Opportunity Architect"
+      title="Opportunities"
+      subtitle="Business ideas built on the confirmed problems, each checked by the Evidence Auditor."
+      back={{ href: `/research/${sessionId}`, label: "Back to the research" }}
+    >
       {isUuid(sessionId) ? (
         <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
           <Explorer sessionId={sessionId} api={services.api} hints={services.hints} />
@@ -133,6 +138,6 @@ export function OpportunityExplorer({ sessionId, api, hints }: OpportunityExplor
           onRetry={() => undefined}
         />
       )}
-    </div>
+    </ResearchPageShell>
   );
 }

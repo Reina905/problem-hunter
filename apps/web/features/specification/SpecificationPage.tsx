@@ -8,7 +8,7 @@ import {
 } from "@problem-hunter/contracts";
 import { KindMarker } from "../../components/labels/KindMarker";
 import { StatusBadge } from "../../components/labels/StatusBadge";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { SourceLink } from "../../components/source-link/SourceLink";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
@@ -78,33 +78,52 @@ function References({
           Evidence for the pain point
         </a>
       </p>
-      {claimIds.length > 0 ? (
-        <ul aria-label="Referenced claims">
-          {claimIds.map((id, index) => {
-            const claim = claims.get(id);
-            return (
-              <li key={id}>
-                <a href={evidenceHref(sessionId, "claimId", id)}>Evidence for claim {index + 1}</a>
-                {claim !== undefined ? <StatusBadge status={claim.auditStatus} /> : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      {linkedSources.length > 0 ? (
-        <ul aria-label="Referenced sources">
-          {linkedSources.map((source) => (
-            <li key={source.sourceId}>
-              <SourceLink url={source.url} sourceType={source.sourceType} title={source.title} />
-              {source.claimAuditStatuses.map((status) => (
-                <StatusBadge key={status} status={status} />
+      {claimIds.length > 0 || linkedSources.length > 0 ? (
+        <details>
+          <summary>{referenceSummary(claimIds.length, linkedSources.length)}</summary>
+          {claimIds.length > 0 ? (
+            <ul aria-label="Referenced claims">
+              {claimIds.map((id, index) => {
+                const claim = claims.get(id);
+                return (
+                  <li key={id}>
+                    <a href={evidenceHref(sessionId, "claimId", id)}>
+                      Evidence for claim {index + 1}
+                    </a>
+                    {claim !== undefined ? <StatusBadge status={claim.auditStatus} /> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {linkedSources.length > 0 ? (
+            <ul aria-label="Referenced sources">
+              {linkedSources.map((source) => (
+                <li key={source.sourceId}>
+                  <SourceLink
+                    url={source.url}
+                    sourceType={source.sourceType}
+                    title={source.title}
+                  />
+                  {source.claimAuditStatuses.map((status) => (
+                    <StatusBadge key={status} status={status} />
+                  ))}
+                </li>
               ))}
-            </li>
-          ))}
-        </ul>
+            </ul>
+          ) : null}
+        </details>
       ) : null}
     </div>
   );
+}
+
+function referenceSummary(claimCount: number, sourceCount: number): string {
+  const parts = [
+    claimCount > 0 ? `${claimCount} ${claimCount === 1 ? "claim" : "claims"}` : null,
+    sourceCount > 0 ? `${sourceCount} ${sourceCount === 1 ? "source" : "sources"}` : null,
+  ].filter((part): part is string => part !== null);
+  return `Evidence references: ${parts.join(", ")}`;
 }
 
 function Item({
@@ -135,23 +154,16 @@ function Item({
 
 function SpecificationBody({
   sessionId,
-  opportunityId,
   specification,
   actions,
 }: {
   readonly sessionId: string;
-  readonly opportunityId: string;
   readonly specification: ProductSpecification;
   readonly actions: React.ReactNode;
 }) {
   return (
     <>
-      <p>
-        <a href={`/research/${sessionId}/opportunities/${opportunityId}`}>
-          Back to the opportunity
-        </a>
-      </p>
-      <p>
+      <p className="specification-status">
         Opportunity audit status: <StatusBadge status={specification.opportunityAuditStatus} />
       </p>
       {actions}
@@ -243,7 +255,6 @@ function SpecificationContent({
   return (
     <SpecificationBody
       sessionId={sessionId}
-      opportunityId={opportunityId}
       specification={state.data.specification}
       actions={
         <div className="specification-actions">
@@ -275,8 +286,16 @@ export function SpecificationPage({
 }: SpecificationPageProps) {
   const services = useAppServices({ api, hints });
   return (
-    <div className="specification-page">
-      <PageHeading>Product specification</PageHeading>
+    <ResearchPageShell
+      className="specification-page"
+      eyebrow="Ready for Kiro"
+      title="Product specification"
+      subtitle="Requirements built from the research, each linked to the claims and sources behind it."
+      back={{
+        href: `/research/${sessionId}/opportunities/${opportunityId}`,
+        label: "Back to the opportunity",
+      }}
+    >
       <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
         <SpecificationContent
           sessionId={sessionId}
@@ -285,6 +304,6 @@ export function SpecificationPage({
           hints={services.hints}
         />
       </SessionGate>
-    </div>
+    </ResearchPageShell>
   );
 }

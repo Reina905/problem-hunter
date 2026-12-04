@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { MarketAnalysisView, MarketGapView, SourceRef } from "@problem-hunter/contracts";
 import { KindMarker } from "../../components/labels/KindMarker";
 import { StatusBadge } from "../../components/labels/StatusBadge";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { SourceLink } from "../../components/source-link/SourceLink";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
@@ -206,27 +206,39 @@ function MarketContent({
   );
 }
 
+const MARKET_SUBTITLE =
+  "The products that already address each problem, where they fall short, and the economic context.";
+
 export function MarketExplorer({ sessionId, api, hints }: MarketExplorerProps) {
   const services = useAppServices({ api, hints });
   if (!isUuid(sessionId)) {
     return (
-      <div className="market-explorer">
-        <PageHeading>Market intelligence</PageHeading>
+      <ResearchPageShell
+        className="market-explorer"
+        eyebrow="Market Hunter"
+        title="Market intelligence"
+        subtitle={MARKET_SUBTITLE}
+      >
         <ViewState
           state="unavailable"
           title="Research not found"
           explanation="We could not find that, or you do not have access to it."
           next={{ label: "Discover a problem", href: "/discover" }}
         />
-      </div>
+      </ResearchPageShell>
     );
   }
   return (
-    <div className="market-explorer">
-      <PageHeading>Market intelligence</PageHeading>
+    <ResearchPageShell
+      className="market-explorer"
+      eyebrow="Market Hunter"
+      title="Market intelligence"
+      subtitle={MARKET_SUBTITLE}
+      back={{ href: `/research/${sessionId}`, label: "Back to the research" }}
+    >
       <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
         <MarketContent sessionId={sessionId} api={services.api} hints={services.hints} />
       </SessionGate>
-    </div>
+    </ResearchPageShell>
   );
 }

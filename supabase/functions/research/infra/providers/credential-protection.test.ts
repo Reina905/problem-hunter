@@ -279,10 +279,13 @@ describe("Gemini INVALID_OUTPUT serialization", () => {
         },
       ],
     };
-    const { run } = build("gemini", [{ json: response }]);
+    // Scripted twice: a rejected output is asked for once more before INVALID_OUTPUT.
+    const { fake, run } = build("gemini", [{ json: response }, { json: response }]);
     const error = (await run().catch((caught: unknown) => caught)) as ProviderError;
     expect(error).toBeInstanceOf(ProviderError);
     expect(error.code).toBe("INVALID_OUTPUT");
+    // The repair request must not carry the rejected candidate text either.
+    expect(String(fake.requests[1]?.body)).not.toContain(FAKE_KEY_IN_CANDIDATE);
     for (const text of serializations(error)) {
       expect(text).not.toContain(FAKE_KEY_IN_CANDIDATE);
       expect(text).not.toContain("not json");

@@ -84,7 +84,7 @@ for (const theme of THEMES) {
 
       // Polling takes the session to completion and the results view replaces the progress.
       await expect(
-        page.getByRole("heading", { name: "Pain points and opportunities" }),
+        page.getByRole("heading", { name: "Problems and the ideas to solve them" }),
       ).toBeVisible({ timeout: 60_000 });
 
       // The anonymous credential exists only in an HttpOnly cookie.
@@ -99,7 +99,7 @@ for (const theme of THEMES) {
       await expect(firstPain).toBeVisible();
       await expect(
         page.getByRole("list", {
-          name: "Opportunities for Freelancers wait too long for invoice payments",
+          name: "Ideas to solve: Freelancers wait too long for invoice payments",
         }),
       ).toBeVisible();
 
@@ -114,7 +114,7 @@ for (const theme of THEMES) {
       // Pain points.
       await page
         .getByRole("navigation", { name: "Explore this research" })
-        .getByRole("link", { name: "Pain point explorer" })
+        .getByRole("link", { name: "All problems" })
         .click();
       await expect(page).toHaveURL(/\/pain-points$/);
       await expect(

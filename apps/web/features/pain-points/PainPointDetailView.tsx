@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { EvidenceView, PainPointDetail } from "@problem-hunter/contracts";
 import { StatusBadge } from "../../components/labels/StatusBadge";
 import { KindMarker } from "../../components/labels/KindMarker";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { SourceLink } from "../../components/source-link/SourceLink";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useApiResource } from "../../hooks/use-api-resource";
@@ -18,6 +18,8 @@ import { SessionGate } from "../research-session/SessionGate";
 import { requestWithSessionIdentity } from "../research-session/session-identity";
 import { PainPointFacts } from "./PainPointExplorer";
 import { claimEvidenceHref } from "./pain-point-model";
+import { independentSourcesText } from "../results/results-model";
+import "../results/results.css";
 
 export interface PainPointDetailViewProps {
   readonly sessionId: string;
@@ -59,14 +61,18 @@ function Detail({
   const preliminary = sessionStatus === "failed";
   return (
     <>
-      <p>
-        <Link href={`/research/${sessionId}/pain-points`}>All pain points</Link>
-      </p>
-      <h2 dir="auto">{detail.summary.title}</h2>
-      <p dir="auto">{detail.summary.description}</p>
-      <PainPointFacts painPoint={detail.summary} />
+      <section className="pain-point-detail-summary" aria-label="Summary">
+        <h2 dir="auto">{detail.summary.title}</h2>
+        <p dir="auto">{detail.summary.description}</p>
+        <p className="results-pain-point-sources">
+          <Link href={`/research/${sessionId}/evidence?painPointId=${detail.summary.painPointId}`}>
+            {independentSourcesText(detail.summary.independentSourceCount)}
+          </Link>
+        </p>
+        <PainPointFacts painPoint={detail.summary} />
+      </section>
 
-      <section aria-label="Claims">
+      <section className="pain-point-detail-section" aria-label="Claims">
         <h3>Claims</h3>
         {detail.claims.length === 0 ? (
           <p>No claims were recorded for this pain point.</p>
@@ -88,7 +94,7 @@ function Detail({
         )}
       </section>
 
-      <section aria-label="Evidence">
+      <section className="pain-point-detail-section" aria-label="Evidence">
         <h3>Evidence</h3>
         {detail.evidence.length === 0 ? (
           <p>No evidence records were collected for this pain point.</p>
@@ -101,7 +107,7 @@ function Detail({
         )}
       </section>
 
-      <section aria-label="Competitors">
+      <section className="pain-point-detail-section" aria-label="Competitors">
         <h3>Competitors</h3>
         {detail.competitors.length === 0 ? (
           <p>No competitors were documented for this pain point.</p>
@@ -112,14 +118,14 @@ function Detail({
         )}
       </section>
 
-      <section aria-label="Market gaps">
+      <section className="pain-point-detail-section" aria-label="Market gaps">
         <h3>Market gaps</h3>
         {detail.marketGaps.length === 0 ? (
           <p>No market gaps were identified for this pain point.</p>
         ) : (
-          <ul>
+          <ul className="pain-point-gaps">
             {detail.marketGaps.map((gap) => (
-              <li key={gap.marketGapId}>
+              <li key={gap.marketGapId} className="pain-point-detail-gap">
                 <h4 dir="auto">{gap.title}</h4>
                 <p>
                   <KindMarker kind="interpretation" />
@@ -131,7 +137,10 @@ function Detail({
         )}
       </section>
 
-      <section aria-label="Opportunities">
+      <section
+        className="pain-point-detail-section pain-point-detail-opportunities"
+        aria-label="Opportunities"
+      >
         <h3>Opportunities</h3>
         {detail.opportunities.length === 0 ? (
           <p>No opportunities were generated for this pain point.</p>
@@ -194,8 +203,13 @@ export function PainPointDetailView({
 }: PainPointDetailViewProps) {
   const services = useAppServices({ api, hints });
   return (
-    <div className="pain-point-detail">
-      <PageHeading>Pain point</PageHeading>
+    <ResearchPageShell
+      className="pain-point-detail"
+      eyebrow="Pain Hunter"
+      title="Pain point"
+      subtitle="The problem, what supports it, who already addresses it, and the opportunities built on it."
+      back={{ href: `/research/${sessionId}/pain-points`, label: "All pain points" }}
+    >
       {isUuid(sessionId) && isUuid(painPointId) ? (
         <SessionGate sessionId={sessionId} api={services.api} hints={services.hints}>
           <Content
@@ -212,6 +226,6 @@ export function PainPointDetailView({
           onRetry={() => undefined}
         />
       )}
-    </div>
+    </ResearchPageShell>
   );
 }

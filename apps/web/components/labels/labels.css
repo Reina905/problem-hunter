@@ -1,0 +1,94 @@
+/* Kind_Marker, Status_Badge, Legend, and Source_Link: compact chips that read the same everywhere. */
+.kind {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.status-badge {
+  padding: 1px 10px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-tint);
+  color: var(--color-ink);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: 1.7;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.status-badge[data-status="verified"] {
+  border-color: var(--color-stage-4);
+  background: var(--color-stage-4-tint);
+}
+
+.status-badge[data-status="partially_supported"] {
+  border-color: var(--color-stage-3);
+  background: var(--color-stage-3-tint);
+}
+
+.status-badge[data-status="unsupported"] {
+  border-color: var(--color-stage-2);
+  background: var(--color-stage-2-tint);
+}
+
+.status-badge[data-status="contradicted"] {
+  border-color: var(--color-stage-1);
+  background: var(--color-stage-1-tint);
+}
+
+.status-badge[data-status="needs_review"] {
+  border-color: var(--color-stage-6);
+  background: var(--color-stage-6-tint);
+}
+
+.source-link {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+
+.source-link a {
+  font-weight: var(--weight-medium);
+}
+
+.source-link-meta {
+  color: var(--color-ink-muted);
+  font-size: var(--text-small);
+}
+
+.legend {
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-hairline);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-surface);
+}
+
+.legend summary {
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.legend h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-label);
+  color: var(--color-ink-muted);
+}
+
+.legend ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li + li {
+  margin-top: 0;
+}

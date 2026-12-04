@@ -149,9 +149,10 @@ describe("PainPointExplorer", () => {
     );
     await screen.findByText(EMPTY_TITLE);
     expect(screen.queryByRole("heading", { name: "Pain 1" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Back to the research" }).getAttribute("href")).toBe(
-      `/research/${SESSION}`,
-    );
+    const empty = screen.getByRole("region", { name: EMPTY_TITLE });
+    expect(
+      within(empty).getByRole("link", { name: "Back to the research" }).getAttribute("href"),
+    ).toBe(`/research/${SESSION}`);
   });
 });
 

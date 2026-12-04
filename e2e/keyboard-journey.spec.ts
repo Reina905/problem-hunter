@@ -178,7 +178,9 @@ test.describe("keyboard-only journey", () => {
 
     await expect(page).toHaveURL(/\/research\/[0-9a-f-]{36}$/);
     await expectFocusedH1(page);
-    await expect(page.getByRole("heading", { name: "Pain points and opportunities" })).toBeVisible({
+    await expect(
+      page.getByRole("heading", { name: "Problems and the ideas to solve them" }),
+    ).toBeVisible({
       timeout: 60_000,
     });
 

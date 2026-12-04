@@ -182,9 +182,9 @@ describe("ResultsDashboard completed", () => {
     expect(screen.getByRole("article", { name: "RoundsBoard" })).toBeTruthy();
     expect(screen.queryByText(/Preliminary, not fully audited/)).toBeNull();
     for (const name of [
-      "Pain point explorer",
+      "All problems",
       "Market explorer",
-      "Opportunity explorer",
+      "All solution ideas",
       "Evidence explorer",
     ]) {
       expect(screen.getByRole("link", { name })).toBeTruthy();
@@ -226,6 +226,19 @@ describe("ResultsDashboard completed", () => {
     expect(screen.queryByRole("article")).toBeNull();
   });
 
+  it("labels each pain point as a problem and its cards as numbered solution ideas", async () => {
+    renderDashboard(vi.fn().mockResolvedValue(respond(overview("completed"))));
+    const problem = await screen.findByRole("article", { name: "Shift handover errors" });
+    expect(within(problem).getByText("Problem")).toBeTruthy();
+    expect(within(problem).getByText("2 ideas to solve this problem")).toBeTruthy();
+    const ideas = within(problem).getByRole("list", {
+      name: "Ideas to solve: Shift handover errors",
+    });
+    expect(within(ideas).getByText("Solution idea 1")).toBeTruthy();
+    expect(within(ideas).getByText("Solution idea 2")).toBeTruthy();
+    // Under its own problem a card does not repeat the problem title.
+    expect(within(ideas).queryByText(/^Solves:/)).toBeNull();
+  });
   it("shows only validated pain points and hides weak and candidate ones", async () => {
     const base = overview("completed");
     const validated = base.painPoints[0]!;

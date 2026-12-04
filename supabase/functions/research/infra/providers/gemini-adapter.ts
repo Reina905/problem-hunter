@@ -16,6 +16,27 @@ const MAX_BOUNDARY_ATTEMPTS = 10;
 /** Extra requests after a 503 or 429. Both fail fast, so the retries fit the stage budget. */
 const MAX_TRANSIENT_RETRIES = 2;
 const TRANSIENT_RETRY_BASE_DELAY_MS = 1000;
+/** Extra generations after an output that fails the Output_Schema, sent with the broken rules. */
+const MAX_REPAIR_ATTEMPTS = 1;
+const MAX_REPORTED_ISSUES = 8;
+const REPAIR_PREFIX =
+  "Your previous answer was rejected because it did not follow the required output format. Answer again, following every rule.";
+const EMPTY_OUTPUT_CORRECTION = `${REPAIR_PREFIX} The answer was empty.`;
+const INVALID_JSON_CORRECTION = `${REPAIR_PREFIX} The answer was not valid JSON.`;
+const TRUNCATED_OUTPUT_CORRECTION = `${REPAIR_PREFIX} The answer was cut off because it was too long. Return fewer items and shorter texts.`;
+
+/**
+ * Names the broken rules by field path and Zod message. Zod messages state the rule, not the
+ * value, so no model output text is copied into the next instruction.
+ */
+function schemaCorrection(error: z.ZodError): string {
+  const lines = error.issues.slice(0, MAX_REPORTED_ISSUES).map((issue) => {
+    const path = issue.path.length === 0 ? "(root)" : issue.path.map(String).join(".");
+    return `- ${path}: ${issue.message.slice(0, 160)}`;
+  });
+  return `${REPAIR_PREFIX} Fix these problems:\n${lines.join("\n")}\nFields named "excerpt" must be copied exactly from the data and must not contain a URL; choose a different passage when one does. Every index reference must point to an existing item.`;
+}
+
 /** Longest Retry-After hint honored in-call; a longer wait is left to the stage retry. */
 const TRANSIENT_RETRY_MAX_DELAY_MS = 5000;
 
@@ -171,8 +192,14 @@ export function makeGeminiAdapter(
 
       // Model comes from configuration only; the credential travels only in the header.
       const url = `${GEMINI_BASE_URL}/${encodeURIComponent(config.llm.model)}:generateContent`;
-      const body = {
-        systemInstruction: { parts: [{ text: `${systemInstruction}\n\n${FIXED_DATA_RULE}` }] },
+      const buildBody = (correction: string | null) => ({
+        systemInstruction: {
+          parts: [
+            {
+              text: `${systemInstruction}${correction === null ? "" : `\n\n${correction}`}\n\n${FIXED_DATA_RULE}`,
+            },
+          ],
+        },
         contents: [
           {
             role: "user",
@@ -182,9 +209,9 @@ export function makeGeminiAdapter(
           },
         ],
         generationConfig,
-      };
+      });
 
-      const send = () =>
+      const send = (body: unknown) =>
         guardedClient.requestJson(
           url,
           {
@@ -198,80 +225,102 @@ export function makeGeminiAdapter(
           "gemini",
           OPERATION,
         );
-      let result = await send();
-      // Only 503 and 429 are retried here: they answer immediately. A timeout is not retried,
-      // because a second full wait would exceed the stage time budget.
-      for (let retry = 0; retry < MAX_TRANSIENT_RETRIES; retry += 1) {
-        if (result.status < 400) break;
-        const failure = classifyHttpFailure(result.status, result.headers);
-        if (failure.code !== "UNAVAILABLE" && failure.code !== "RATE_LIMITED") break;
-        const hintMs = (failure.retryAfterSeconds ?? 0) * 1000;
-        if (hintMs > TRANSIENT_RETRY_MAX_DELAY_MS) break;
-        await sleep(Math.max(hintMs, TRANSIENT_RETRY_BASE_DELAY_MS * 2 ** retry));
-        result = await send();
-      }
-      if (result.status < 200 || result.status >= 300) {
-        const failure = classifyHttpFailure(result.status, result.headers);
-        throw new ProviderError({
-          code: failure.code,
-          provider: "gemini",
-          operation: OPERATION,
-          ...(failure.retryAfterSeconds === undefined
-            ? {}
-            : { retryAfterSeconds: failure.retryAfterSeconds }),
-        });
-      }
-      const parsedResponse = GeminiGenerateResponseSchema.safeParse(result.json);
-      if (!parsedResponse.success) {
-        throw new ProviderError({
-          code: "INVALID_RESPONSE",
-          provider: "gemini",
-          operation: OPERATION,
-        });
-      }
-      const response = parsedResponse.data;
 
-      if (response.promptFeedback?.blockReason !== undefined) {
-        throw new ProviderError({
-          code: "CONTENT_BLOCKED",
-          provider: "gemini",
-          operation: OPERATION,
-        });
-      }
+      /** One generation. Returns a correction text when the output can be repaired by asking again. */
+      const generateOnce = async (
+        correction: string | null,
+      ): Promise<{ readonly response: LLMResponse<T> } | { readonly correction: string }> => {
+        const body = buildBody(correction);
+        let result = await send(body);
+        // Only 503 and 429 are retried here: they answer immediately. A timeout is not retried,
+        // because a second full wait would exceed the stage time budget.
+        for (let retry = 0; retry < MAX_TRANSIENT_RETRIES; retry += 1) {
+          if (result.status < 400) break;
+          const failure = classifyHttpFailure(result.status, result.headers);
+          if (failure.code !== "UNAVAILABLE" && failure.code !== "RATE_LIMITED") break;
+          const hintMs = (failure.retryAfterSeconds ?? 0) * 1000;
+          if (hintMs > TRANSIENT_RETRY_MAX_DELAY_MS) break;
+          await sleep(Math.max(hintMs, TRANSIENT_RETRY_BASE_DELAY_MS * 2 ** retry));
+          result = await send(body);
+        }
+        if (result.status < 200 || result.status >= 300) {
+          const failure = classifyHttpFailure(result.status, result.headers);
+          throw new ProviderError({
+            code: failure.code,
+            provider: "gemini",
+            operation: OPERATION,
+            ...(failure.retryAfterSeconds === undefined
+              ? {}
+              : { retryAfterSeconds: failure.retryAfterSeconds }),
+          });
+        }
 
-      const candidate = response.candidates?.[0];
-      if (candidate === undefined) throw invalidOutput();
-      const finishReason = candidate.finishReason;
-      if (finishReason !== undefined && BLOCKED_FINISH_REASONS.has(finishReason)) {
-        throw new ProviderError({
-          code: "CONTENT_BLOCKED",
-          provider: "gemini",
-          operation: OPERATION,
-        });
-      }
-      if (finishReason === "MAX_TOKENS") throw invalidOutput();
+        const parsedResponse = GeminiGenerateResponseSchema.safeParse(result.json);
+        if (!parsedResponse.success) {
+          throw new ProviderError({
+            code: "INVALID_RESPONSE",
+            provider: "gemini",
+            operation: OPERATION,
+          });
+        }
+        const response = parsedResponse.data;
 
-      const text = (candidate.content?.parts ?? []).map((part) => part.text ?? "").join("");
-      if (text.trim().length === 0) throw invalidOutput();
+        if (response.promptFeedback?.blockReason !== undefined) {
+          throw new ProviderError({
+            code: "CONTENT_BLOCKED",
+            provider: "gemini",
+            operation: OPERATION,
+          });
+        }
 
-      let parsedJson: unknown;
-      try {
-        parsedJson = JSON.parse(text);
-      } catch {
-        throw invalidOutput();
-      }
-      const validated = request.outputSchema.safeParse(parsedJson);
-      if (!validated.success) throw invalidOutput();
+        const candidate = response.candidates?.[0];
+        if (candidate === undefined) return { correction: EMPTY_OUTPUT_CORRECTION };
+        const finishReason = candidate.finishReason;
+        if (finishReason !== undefined && BLOCKED_FINISH_REASONS.has(finishReason)) {
+          throw new ProviderError({
+            code: "CONTENT_BLOCKED",
+            provider: "gemini",
+            operation: OPERATION,
+          });
+        }
+        if (finishReason === "MAX_TOKENS") return { correction: TRUNCATED_OUTPUT_CORRECTION };
 
-      const usage = response.usageMetadata;
-      return {
-        value: validated.data,
-        model: response.modelVersion ?? config.llm.model,
-        ...(usage?.promptTokenCount === undefined ? {} : { inputTokens: usage.promptTokenCount }),
-        ...(usage?.candidatesTokenCount === undefined
-          ? {}
-          : { outputTokens: usage.candidatesTokenCount }),
+        const text = (candidate.content?.parts ?? []).map((part) => part.text ?? "").join("");
+        if (text.trim().length === 0) return { correction: EMPTY_OUTPUT_CORRECTION };
+
+        let parsedJson: unknown;
+        try {
+          parsedJson = JSON.parse(text);
+        } catch {
+          return { correction: INVALID_JSON_CORRECTION };
+        }
+        const validated = request.outputSchema.safeParse(parsedJson);
+        if (!validated.success) return { correction: schemaCorrection(validated.error) };
+
+        const usage = response.usageMetadata;
+        return {
+          response: {
+            value: validated.data,
+            model: response.modelVersion ?? config.llm.model,
+            ...(usage?.promptTokenCount === undefined
+              ? {}
+              : { inputTokens: usage.promptTokenCount }),
+            ...(usage?.candidatesTokenCount === undefined
+              ? {}
+              : { outputTokens: usage.candidatesTokenCount }),
+          },
+        };
       };
+
+      // The model output is not deterministic: an output that breaks the schema is asked for once
+      // more, with the rules it broke. The repaired output is validated exactly like the first.
+      let correction: string | null = null;
+      for (let attempt = 0; attempt <= MAX_REPAIR_ATTEMPTS; attempt += 1) {
+        const outcome = await generateOnce(correction);
+        if ("response" in outcome) return outcome.response;
+        correction = outcome.correction;
+      }
+      throw invalidOutput();
     },
   };
 }

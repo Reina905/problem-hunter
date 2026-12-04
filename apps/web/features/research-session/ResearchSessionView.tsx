@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PageHeading } from "../../components/shell/PageHeading";
+import { ResearchPageShell } from "../../components/shell/ResearchPageShell";
 import { ViewState } from "../../components/view-state/ViewState";
 import { useAppServices } from "../../hooks/use-app-services";
 import { useLeaveConfirmation } from "../../hooks/use-leave-confirmation";
@@ -121,16 +121,12 @@ function Session({
   );
 }
 
-/** The same header band as Discover and Library. */
-function ResearchHero() {
-  return (
-    <section className="page-hero" data-surface="dark">
-      <span className="page-eyebrow">Four agents, real sources</span>
-      <PageHeading>Research</PageHeading>
-      <p>Follow the agents while they research, then explore the problems they confirmed.</p>
-    </section>
-  );
-}
+const RESEARCH_SHELL = {
+  className: "research-session",
+  eyebrow: "Four agents, real sources",
+  title: "Research",
+  subtitle: "Follow the agents while they research, then explore the problems they confirmed.",
+} as const;
 
 /**
  * `/research/<sessionId>`: the Progress_Experience while the session is active,
@@ -146,31 +142,25 @@ export function ResearchSessionView({
   const services = useAppServices({ api, hints });
   if (!isUuid(sessionId)) {
     return (
-      <div className="page-shell research-session">
-        <ResearchHero />
-        <div className="page-card page-card-wide">
-          <ViewState
-            state="unavailable"
-            title="Research not found"
-            explanation="We could not find that, or you do not have access to it."
-            next={{ label: "Discover a problem", href: "/discover" }}
-          />
-        </div>
-      </div>
+      <ResearchPageShell {...RESEARCH_SHELL}>
+        <ViewState
+          state="unavailable"
+          title="Research not found"
+          explanation="We could not find that, or you do not have access to it."
+          next={{ label: "Discover a problem", href: "/discover" }}
+        />
+      </ResearchPageShell>
     );
   }
   return (
-    <div className="page-shell research-session">
-      <ResearchHero />
-      <div className="page-card page-card-wide">
-        <Session
-          sessionId={sessionId}
-          api={services.api}
-          hints={services.hints}
-          {...(realtime === undefined ? {} : { realtime })}
-          {...(runtime === undefined ? {} : { runtime })}
-        />
-      </div>
-    </div>
+    <ResearchPageShell {...RESEARCH_SHELL}>
+      <Session
+        sessionId={sessionId}
+        api={services.api}
+        hints={services.hints}
+        {...(realtime === undefined ? {} : { realtime })}
+        {...(runtime === undefined ? {} : { runtime })}
+      />
+    </ResearchPageShell>
   );
 }

@@ -1,6 +1,7 @@
 import { KindMarker } from "./KindMarker";
 import { KIND_MARKERS, KIND_ORDER, STATUS_BADGES, STATUS_ORDER } from "./label-tables.ts";
 import { StatusBadge } from "./StatusBadge";
+import "./labels.css";
 
 export interface LegendProps {
   /** Lets other views link to the legend (Requirement 20.8). */

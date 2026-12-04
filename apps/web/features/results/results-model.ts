@@ -67,7 +67,7 @@ export function countRows(
   return [
     { label: "Confirmed pain points", value: confirmedPainPointCount },
     { label: "Competitors", value: counts.competitors },
-    { label: "Opportunities", value: counts.opportunities },
+    { label: "Solution ideas", value: counts.opportunities },
   ];
 }
 
@@ -112,10 +112,18 @@ export function independentSourcesText(sourceCount: number): string {
   return `Found in ${sourceCount} independent ${sourceCount === 1 ? "source" : "sources"}`;
 }
 
+export const PAIN_POINTS_HEADING = "Problems and the ideas to solve them";
+
+/** The line that joins a problem to the solution ideas under it. */
+export function solutionsLabel(count: number): string {
+  if (count === 0) return "No solution idea was generated for this problem yet.";
+  return `${count} ${count === 1 ? "idea" : "ideas"} to solve this problem`;
+}
+
 export const EXPLORER_LINKS = [
-  { segment: "pain-points", label: "Pain point explorer" },
+  { segment: "pain-points", label: "All problems" },
   { segment: "market", label: "Market explorer" },
-  { segment: "opportunities", label: "Opportunity explorer" },
+  { segment: "opportunities", label: "All solution ideas" },
   { segment: "evidence", label: "Evidence explorer" },
 ] as const;
 
