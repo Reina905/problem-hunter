@@ -21,19 +21,11 @@ export const INSUFFICIENT_EVIDENCE_EXPLANATION =
 export const NO_CANDIDATES_EXPLANATION =
   "None of the sources the research could read described a problem of this audience in enough detail to report it. Some community sites, such as Reddit, can be read only as short previews. A narrower audience or another region may find more.";
 
-export const WEAK_ONLY_EXPLANATION =
-  "Problems were found, but none has two independent sources yet. The weak signals below are shown so you can judge them yourself.";
-export const WEAK_SIGNALS_HEADING = "Weak signals (not confirmed)";
-export const WEAK_SIGNALS_INTRO =
-  "Each of these problems has a single independent source. They are not confirmed, and no solution ideas are generated for them.";
-export const WEAK_SIGNAL_LABEL = "Weak signal";
 /**
- * Why the results page shows no confirmed problem. With weak signals present, the page says
- * they are listed below. With no candidate at all the evidence bar was never the reason, so
- * the page says that nothing usable was read instead.
+ * Why the results page shows no problem. With no candidate at all the evidence bar was never
+ * the reason, so the page says that nothing usable was read instead.
  */
-export function emptyResultsExplanation(counts: ResultsOverview["counts"], weakCount = 0): string {
-  if (weakCount > 0) return WEAK_ONLY_EXPLANATION;
+export function emptyResultsExplanation(counts: ResultsOverview["counts"]): string {
   return counts.painPoints === 0 ? NO_CANDIDATES_EXPLANATION : INSUFFICIENT_EVIDENCE_EXPLANATION;
 }
 
@@ -79,18 +71,13 @@ export interface CountRow {
   readonly value: number;
 }
 
-/**
- * `confirmedPainPointCount` is the number of validated pain points shown on the page and
- * `weakPainPointCount` the number of weak signals listed apart from them.
- */
+/** `confirmedPainPoints` is the number of validated pain points shown on the page. */
 export function countRows(
   counts: ResultsOverview["counts"],
   confirmedPainPointCount: number,
-  weakPainPointCount = 0,
 ): readonly CountRow[] {
   return [
     { label: "Problems found", value: confirmedPainPointCount },
-    { label: "Weak signals", value: weakPainPointCount },
     { label: "Competitors", value: counts.competitors },
     { label: "Solution ideas", value: counts.opportunities },
   ];
@@ -124,7 +111,7 @@ export function limitationStageName(stage: string): string {
 
 /**
  * Only validated pain points are findings: they rest on at least two independent sources.
- * Weak ones are shown apart (`weakPainPoints`) and candidate ones stay hidden.
+ * Candidate and weak ones stay in the evidence explorer but are not presented as results.
  * The best-supported problems come first.
  */
 export function confirmedPainPoints(
@@ -132,46 +119,18 @@ export function confirmedPainPoints(
 ): ResultsOverview["painPoints"] {
   return entries
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => entry.painPoint.validationStatus !== "candidate")
+    .filter(({ entry }) => entry.painPoint.validationStatus === "validated")
     .sort(
       (a, b) =>
-        Number(b.entry.painPoint.validationStatus === "validated") -
-          Number(a.entry.painPoint.validationStatus === "validated") ||
         b.entry.painPoint.independentSourceCount - a.entry.painPoint.independentSourceCount ||
         a.index - b.index,
     )
     .map(({ entry }) => entry);
 }
 
-/**
- * Weak pain points rest on a single independent source. They are listed apart from the
- * confirmed ones, in the same order, and never carry solution ideas. Candidates were never
- * validated, so they stay hidden.
- */
-export function weakPainPoints(
-  entries: ResultsOverview["painPoints"],
-): ResultsOverview["painPoints"] {
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    // Weak pain points are now listed with the confirmed ones and their solution ideas.
-    .filter(() => false)
-    .sort(
-      (a, b) =>
-        b.entry.painPoint.independentSourceCount - a.entry.painPoint.independentSourceCount ||
-        a.index - b.index,
-    )
-    .map(({ entry }) => entry);
-}
 /** The one fact shown for a pain point. Counts sources, never customers (Requirement 15.3). */
 export function independentSourcesText(sourceCount: number): string {
-  return sourceCount >= 2
-    ? `Confirmed by ${sourceCount} independent sources`
-    : `Found in ${sourceCount} independent source, not yet confirmed`;
-}
-
-/** Source line of a weak signal. It counts sources and never says "confirmed". */
-export function weakSignalSourcesText(sourceCount: number): string {
-  return `Found in ${sourceCount} independent ${sourceCount === 1 ? "source" : "sources"}, not confirmed`;
+  return `Confirmed by ${sourceCount} independent ${sourceCount === 1 ? "source" : "sources"}`;
 }
 
 export const PAIN_POINTS_HEADING = "Problems and the ideas to solve them";

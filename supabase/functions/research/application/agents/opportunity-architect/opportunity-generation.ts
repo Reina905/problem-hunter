@@ -14,6 +14,7 @@ import { validatePersona } from "../../../domain/evidence/persona.ts";
 import { normalizeKey } from "../../../domain/evidence/text-normalize.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
+  logDiscards,
   advanceCheckpoint,
   createAgentRuntime,
   initialCheckpoint,
@@ -160,6 +161,7 @@ export function makeOpportunityGenerationHandler(
     runtime: AgentRuntime,
     outcome: StageOutcome,
   ): Promise<StageOutcome> {
+    logDiscards(STAGE, runtime);
     const records = runtime.limitationRecords();
     if (records.length > 0) {
       await ports.findings.recordLimitations(context.sessionId, STAGE, records);
@@ -188,7 +190,7 @@ export function makeOpportunityGenerationHandler(
       const snapshot = await ports.findings.loadFindings(sessionId);
       const validated = snapshot.painPoints
         // Only a problem with at least two independent sources is a finding.
-        .filter((painPoint) => painPoint.validationStatus !== "candidate")
+        .filter((painPoint) => painPoint.validationStatus === "validated")
         .sort((a, b) =>
           a.painPointId < b.painPointId ? -1 : a.painPointId > b.painPointId ? 1 : 0,
         );

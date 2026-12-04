@@ -25,10 +25,10 @@ export interface DiscoverValues {
 
 /** Values the "Try an example" button fills in. The visitor still submits them. */
 export const DISCOVER_EXAMPLE = {
-  region: "Latin America",
-  audience: "Freelance graphic designers",
-  languages: ["en", "es"] as readonly string[],
-  industry: "Creative services",
+  region: "North America",
+  audience: "Software engineers",
+  languages: ["en"] as readonly string[],
+  industry: "Technology and engineering",
 } as const;
 
 /** Field_Placeholder texts, shown while a field is empty (Requirement 40.12). */

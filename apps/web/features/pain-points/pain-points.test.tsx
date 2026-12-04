@@ -15,13 +15,7 @@ vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
 
 import { PainPointDetailView } from "./PainPointDetailView";
 import { PainPointExplorer } from "./PainPointExplorer";
-import {
-  INSUFFICIENT_EVIDENCE_EXPLANATION,
-  WEAK_ONLY_EXPLANATION,
-  WEAK_SIGNALS_HEADING,
-  WEAK_SIGNALS_INTRO,
-} from "../results/results-model";
-import { confirmedOnly, sortBySources, weakOnly } from "./pain-point-model";
+import { confirmedOnly, sortBySources } from "./pain-point-model";
 
 const SESSION = "0b6f1c1e-3c1a-4f55-9a8e-6d2f4a1b9c77";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -102,17 +96,6 @@ describe("pain-point model", () => {
     ]);
     expect(items.map((i) => i.title)).toEqual(["Pain 1", "Pain 2", "Pain 3"]);
   });
-  it("lists only weak pain points, best supported first and stable", () => {
-    const mixed = [
-      summary(1, { independentSourceCount: 1, validationStatus: "weak" }),
-      summary(2),
-      summary(3, { independentSourceCount: 1, validationStatus: "candidate" }),
-      summary(4, { independentSourceCount: 2, validationStatus: "weak" }),
-      summary(5, { independentSourceCount: 1, validationStatus: "weak" }),
-    ];
-    expect(weakOnly(mixed).map((i) => i.title)).toEqual(["Pain 4", "Pain 1", "Pain 5"]);
-    expect(weakOnly([summary(2)])).toEqual([]);
-  });
 });
 
 describe("PainPointExplorer", () => {
@@ -133,7 +116,7 @@ describe("PainPointExplorer", () => {
       expect(screen.queryByText(removed)).toBeNull();
     }
   });
-  it("lists weak signals apart from confirmed ones, hides candidates, and sorts with one request", async () => {
+  it("hides weak and candidate pain points, and sorts in the browser with one request", async () => {
     const getResults = vi.fn().mockReturnValue(
       envelope({
         painPoints: [
@@ -146,49 +129,20 @@ describe("PainPointExplorer", () => {
     );
     renderList(getResults);
     await screen.findByText("2 problems found");
+    expect(screen.queryByRole("heading", { name: "Pain 1" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Pain 3" })).toBeNull();
-    const weakSection = screen.getByRole("region", { name: WEAK_SIGNALS_HEADING });
-    expect(within(weakSection).getByText(WEAK_SIGNALS_INTRO)).toBeTruthy();
-    expect(within(weakSection).getByRole("heading", { level: 2 }).textContent).toBe(
-      WEAK_SIGNALS_HEADING,
-    );
-    const item = within(weakSection).getByRole("article", { name: "Pain 1" });
-    expect(within(item).getByRole("heading", { level: 3 }).textContent).toBe("Pain 1");
-    expect(within(item).getByText("Weak signal")).toBeTruthy();
-    expect(within(item).getByText("Description 1")).toBeTruthy();
-    expect(within(item).getByRole("link", { name: "Pain 1" }).getAttribute("href")).toBe(
-      `/research/${SESSION}/pain-points/${uuid(1)}`,
-    );
-    expect(
-      within(item)
-        .getByRole("link", { name: "Found in 1 independent source, not confirmed: Pain 1" })
-        .getAttribute("href"),
-    ).toBe(`/research/${SESSION}/evidence?painPointId=${uuid(1)}`);
-    expect(screen.queryByText(EMPTY_TITLE)).toBeNull();
     fireEvent.change(screen.getByLabelText(/Sort by independent sources/), {
       target: { value: "most" },
     });
-    const titles = () =>
-      screen
-        .getAllByRole("heading", { level: 2 })
-        .map((h) => h.textContent)
-        .filter((t) => t?.startsWith("Pain"));
-    expect(titles()).toEqual(["Pain 4", "Pain 2"]);
-    expect(
-      within(screen.getByRole("region", { name: WEAK_SIGNALS_HEADING })).getByText("Pain 1"),
-    ).toBeTruthy();
+    const titles = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles().filter((t) => t?.startsWith("Pain"))).toEqual(["Pain 4", "Pain 2"]);
     expect(getResults).toHaveBeenCalledTimes(1);
-  });
-  it("shows no weak section when there are no weak signals", async () => {
-    renderList(vi.fn().mockReturnValue(envelope({ painPoints: [summary(1)] })));
-    await screen.findByText("1 problem found");
-    expect(screen.queryByRole("region", { name: WEAK_SIGNALS_HEADING })).toBeNull();
   });
   it("shows the honest empty state when nothing was returned", async () => {
     renderList(vi.fn().mockReturnValue(envelope({ painPoints: [] })));
     await screen.findByText(EMPTY_TITLE);
   });
-  it("shows the empty state first and then the weak signals when none is confirmed", async () => {
+  it("shows the honest empty state when no pain point has two independent sources", async () => {
     renderList(
       vi.fn().mockReturnValue(
         envelope({
@@ -197,32 +151,14 @@ describe("PainPointExplorer", () => {
       ),
     );
     await screen.findByText(EMPTY_TITLE);
-    expect(screen.getByText(WEAK_ONLY_EXPLANATION)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Pain 1" })).toBeNull();
     const empty = screen.getByRole("region", { name: EMPTY_TITLE });
     expect(
       within(empty).getByRole("link", { name: "Back to the research" }).getAttribute("href"),
     ).toBe(`/research/${SESSION}`);
-    const weakSection = screen.getByRole("region", { name: WEAK_SIGNALS_HEADING });
-    expect(
-      empty.compareDocumentPosition(weakSection) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(within(weakSection).getByRole("article", { name: "Pain 1" })).toBeTruthy();
-    expect(screen.queryByText(/problems? found/)).toBeNull();
-  });
-  it("shows the honest empty state without a weak section when only candidates exist", async () => {
-    renderList(
-      vi.fn().mockReturnValue(
-        envelope({
-          painPoints: [summary(1, { independentSourceCount: 1, validationStatus: "candidate" })],
-        }),
-      ),
-    );
-    await screen.findByText(EMPTY_TITLE);
-    expect(screen.getByText(INSUFFICIENT_EVIDENCE_EXPLANATION)).toBeTruthy();
-    expect(screen.queryByRole("region", { name: WEAK_SIGNALS_HEADING })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Pain 1" })).toBeNull();
   });
 });
+
 function detail(): PainPointDetail {
   return {
     summary: summary(1),

@@ -85,8 +85,73 @@ function mapToOriginal(
 function findSpan(excerptNormalized: string, source: string): string | null {
   const map = normalizeWithMap(source);
   const at = map.text.indexOf(excerptNormalized);
-  if (at < 0) return null;
-  return mapToOriginal(source, map, at, at + excerptNormalized.length);
+  if (at >= 0) return mapToOriginal(source, map, at, at + excerptNormalized.length);
+  return findLenientSpan(excerptNormalized, source);
+}
+
+/** Shortest excerpt segment, in words, that the lenient match accepts. */
+const LENIENT_MIN_WORDS = 5;
+
+/**
+ * Comparison form of one word: compatibility-normalized, lower case, with typographic quotes,
+ * dashes, and surrounding punctuation removed. Only the comparison is lenient: the span that is
+ * returned is always the source's original text, so no quote is ever altered or invented.
+ */
+function comparisonWord(word: string): string {
+  return word
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u201a\u201b\u2032]/gu, "'")
+    .replace(/[\u201c\u201d\u201e\u201f\u2033]/gu, '"')
+    .replace(/[\u2010-\u2015]/gu, "-")
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+}
+
+interface SourceWord {
+  readonly key: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+function sourceWords(source: string): SourceWord[] {
+  const words: SourceWord[] = [];
+  for (const match of source.matchAll(/\S+/gu)) {
+    const key = comparisonWord(match[0]);
+    if (key !== "") words.push({ key, start: match.index, end: match.index + match[0].length });
+  }
+  return words;
+}
+
+function excerptWords(text: string): string[] {
+  return (text.match(/\S+/gu) ?? []).map(comparisonWord).filter((word) => word !== "");
+}
+
+/**
+ * Lenient fallback (Decision D19 amendment): matches the excerpt word by word, ignoring case,
+ * punctuation, and typographic quote or dash differences. When the model shortened a quote with
+ * an ellipsis, the longest segment of at least LENIENT_MIN_WORDS words must match. Returns the
+ * original source span, or null.
+ */
+function findLenientSpan(excerpt: string, source: string): string | null {
+  const segments = excerpt
+    .split(/\u2026|\.{3}|\[\u2026\]|\[\.\.\.\]/u)
+    .map(excerptWords)
+    .filter((words) => words.length > 0)
+    .sort((a, b) => b.length - a.length);
+  const target = segments[0];
+  if (target === undefined) return null;
+  const whole = segments.length === 1;
+  if (!whole && target.length < LENIENT_MIN_WORDS) return null;
+  const words = sourceWords(source);
+  outer: for (let i = 0; i + target.length <= words.length; i += 1) {
+    for (let j = 0; j < target.length; j += 1) {
+      if ((words[i + j] as SourceWord).key !== target[j]) continue outer;
+    }
+    const first = words[i] as SourceWord;
+    const last = words[i + target.length - 1] as SourceWord;
+    return source.slice(first.start, last.end);
+  }
+  return null;
 }
 
 export function verifyExcerpt(input: VerifyExcerptInput): ExcerptVerdict {

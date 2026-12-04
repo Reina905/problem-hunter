@@ -20,12 +20,43 @@ describe("verifyExcerpt", () => {
     expect(verdict).toMatchObject({ ok: true, span: "Invoicing   is\tSLOW and painful." });
   });
 
-  it("is case sensitive", () => {
+  it("matches case, quote, and punctuation differences but stores the original text", () => {
     const verdict = verifyExcerpt({
       ...base,
       origin: "extracted_content",
-      extractedContent: "Invoicing is SLOW",
-      excerpt: "invoicing is slow",
+      extractedContent: "Honestly, Invoicing is SLOW \u2014 \u201cclients\u201d pay late.",
+      excerpt: 'invoicing is slow - "clients" pay late',
+    });
+    expect(verdict).toMatchObject({
+      ok: true,
+      span: "Invoicing is SLOW \u2014 \u201cclients\u201d pay late.",
+    });
+  });
+
+  it("accepts the longest segment of an ellipsis-shortened quote only when it is long enough", () => {
+    const source = "Clients always pay sixty days late and I cannot plan my rent at all.";
+    const long = verifyExcerpt({
+      ...base,
+      origin: "extracted_content",
+      extractedContent: source,
+      excerpt: "Clients always pay sixty days late ... rent",
+    });
+    expect(long).toMatchObject({ ok: true, span: "Clients always pay sixty days late" });
+    const short = verifyExcerpt({
+      ...base,
+      origin: "extracted_content",
+      extractedContent: source,
+      excerpt: "Clients always ... rent",
+    });
+    expect(short).toEqual({ ok: false, reason: "NOT_IN_SOURCE" });
+  });
+
+  it("still rejects words that are not in the source", () => {
+    const verdict = verifyExcerpt({
+      ...base,
+      origin: "extracted_content",
+      extractedContent: "Invoicing is slow",
+      excerpt: "Invoicing is very slow",
     });
     expect(verdict).toEqual({ ok: false, reason: "NOT_IN_SOURCE" });
   });

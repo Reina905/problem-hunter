@@ -8,6 +8,7 @@ import { computeAllotments } from "../../../domain/evidence/stage-allotment.ts";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
+  logDiscards,
   advanceCheckpoint,
   createAgentRuntime,
   initialCheckpoint,
@@ -266,6 +267,8 @@ export function makeAudienceResearchHandler(
           }
         }
       }
+
+      logDiscards(STAGE, runtime);
 
       const limitations = runtime.limitationRecords();
       if (limitations.length > 0) {

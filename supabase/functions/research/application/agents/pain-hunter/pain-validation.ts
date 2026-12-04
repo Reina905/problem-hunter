@@ -18,6 +18,7 @@ import type { PoolSource } from "../../ports/research-pool.ts";
 import type { StageContext, StageHandler, StageOutcome } from "../../ports/stage-handler.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
+  logDiscards,
   advanceCheckpoint,
   createAgentRuntime,
   initialCheckpoint,
@@ -316,6 +317,7 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
       if (!after.painPoints.some((row) => row.validationStatus === "validated")) {
         runtime.limitations.add("no_validated_pain_points");
       }
+      logDiscards(STAGE, runtime);
       const records = runtime.limitationRecords();
       if (records.length > 0) await deps.findings.recordLimitations(sessionId, STAGE, records);
       await deps.checkpoints.markComplete(sessionId, STAGE);
@@ -441,7 +443,7 @@ function reviewOutput(
       ? resolveHandle(ctx.handleMap, item.handle)
       : undefined;
     if (source === undefined) {
-      ctx.runtime.discard();
+      ctx.runtime.discard(1, "unknown_handle");
       return;
     }
     const verdict = locateExcerpt({
@@ -451,7 +453,12 @@ function reviewOutput(
       maxChars: ctx.maxExcerptChars,
     });
     if (!verdict.ok) {
-      ctx.runtime.discard();
+      ctx.runtime.discard(
+        1,
+        verdict.reason === "NOT_IN_SOURCE" || verdict.reason === "NOT_IN_SNIPPET"
+          ? "excerpt_not_in_source"
+          : "excerpt_empty_or_too_long",
+      );
       return;
     }
     const key = `${source.id}|${normalizeWhitespace(verdict.span)}`;
@@ -461,7 +468,7 @@ function reviewOutput(
       return;
     }
     if (evidence.length >= UNIT_LIST_MAX) {
-      ctx.runtime.discard();
+      ctx.runtime.discard(1, "duplicate_or_full");
       return;
     }
     evidence.push({
@@ -496,7 +503,7 @@ function reviewOutput(
       !claimKeys.has(key) &&
       (claim.type !== "fact" || verifyFactNumbers(claim.statement, cited));
     if (!supported || kind === null || claims.length >= UNIT_LIST_MAX) {
-      ctx.runtime.discard();
+      ctx.runtime.discard(1, "claim_unsupported");
       continue;
     }
     claimKeys.add(key);

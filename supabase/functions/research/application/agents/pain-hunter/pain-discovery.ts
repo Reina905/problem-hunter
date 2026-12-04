@@ -14,6 +14,7 @@ import type { StageContext, StageHandler, StageOutcome } from "../../ports/stage
 import type { AgentSettings } from "../agent-settings.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
 import {
+  logDiscards,
   advanceCheckpoint,
   createAgentRuntime,
   initialCheckpoint,
@@ -172,9 +173,12 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
           // A search result that already carries the page text can be quoted as it is.
           // `extractPages` drops sites that are never extractable (Reddit, Stack Overflow),
           // so the small extraction allotment reaches pages that can be read.
-          .filter((source) => snippetLength(snippets, source) < SNIPPET_HAS_PAGE_TEXT_CHARS)
+          // Search text is capped, so full pages are still read up to the extraction allotment.
+          // Sources with little search text go first; the rest fill the remaining allotment.
           .sort(
             (a, b) =>
+              Number(snippetLength(snippets, a) >= SNIPPET_HAS_PAGE_TEXT_CHARS) -
+                Number(snippetLength(snippets, b) >= SNIPPET_HAS_PAGE_TEXT_CHARS) ||
               typePriority(a) - typePriority(b) ||
               (relevance.get(b.canonicalUrl) ?? -1) - (relevance.get(a.canonicalUrl) ?? -1) ||
               compareText(a.canonicalUrl, b.canonicalUrl),
@@ -285,6 +289,7 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
       const distinctTypes = new Set<SourceType>(sources.map((source) => source.sourceType));
       if (distinctTypes.size < 2) runtime.limitations.add("single_source_type");
       if (knownKeys.size === 0) runtime.limitations.add("insufficient_evidence");
+      logDiscards(STAGE, runtime);
       const records = runtime.limitationRecords();
       if (records.length > 0) await deps.findings.recordLimitations(sessionId, STAGE, records);
       await deps.checkpoints.markComplete(sessionId, STAGE);
@@ -444,7 +449,7 @@ function reviewOutput(output: DiscoveryOutput, ctx: ReviewContext): Draft[] {
     if (draft === null) continue;
     const key = normalizeKey(draft.title);
     if (key === "") {
-      ctx.runtime.discard();
+      ctx.runtime.discard(1, "empty_title");
       continue;
     }
     const existing = merged.get(key);
@@ -478,7 +483,7 @@ function reviewPainPoint(
       ? resolveHandle(ctx.handleMap, evidence.handle)
       : undefined;
     if (source === undefined) {
-      ctx.runtime.discard();
+      ctx.runtime.discard(1, "unknown_handle");
       return;
     }
     const verdict = locateExcerpt({
@@ -488,7 +493,12 @@ function reviewPainPoint(
       maxChars: ctx.maxExcerptChars,
     });
     if (!verdict.ok) {
-      ctx.runtime.discard();
+      ctx.runtime.discard(
+        1,
+        verdict.reason === "NOT_IN_SOURCE" || verdict.reason === "NOT_IN_SNIPPET"
+          ? "excerpt_not_in_source"
+          : "excerpt_empty_or_too_long",
+      );
       return;
     }
     const index = addEvidence(draft, {
@@ -497,12 +507,12 @@ function reviewPainPoint(
       excerptOrigin: verdict.origin,
       evidenceClass: evidence.class,
     });
-    if (index < 0) ctx.runtime.discard();
+    if (index < 0) ctx.runtime.discard(1, "duplicate_or_full");
     else kept.set(originalIndex, index);
   });
   // 12.6: a Pain_Point without a verified Evidence_Record is discarded.
   if (draft.evidence.length === 0) {
-    ctx.runtime.discard();
+    ctx.runtime.discard(1, "no_verified_evidence");
     return null;
   }
 
@@ -526,7 +536,7 @@ function reviewPainPoint(
       !draft.claimKeys.has(key) &&
       (claim.type !== "fact" || verifyFactNumbers(claim.statement, cited));
     if (!supported || claimKind === null || draft.claims.length >= UNIT_LIST_MAX) {
-      ctx.runtime.discard();
+      ctx.runtime.discard(1, "claim_unsupported");
       continue;
     }
     // A pattern is never a direct statement, so a `fact` that asserts one becomes an interpretation.
@@ -548,7 +558,7 @@ function reviewPainPoint(
   ] as const) {
     for (const value of values) {
       if (supportedByExcerpts(value, stems)) target.push(value);
-      else ctx.runtime.discard();
+      else ctx.runtime.discard(1, "unsupported_detail");
     }
   }
   return draft;

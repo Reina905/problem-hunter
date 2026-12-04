@@ -388,7 +388,7 @@ describe("pain discovery handler", () => {
     expect(urls.indexOf(community.url)).toBeLessThan(urls.indexOf(web.url));
   });
 
-  it("spends no extraction on a search result that already carries the page text", async () => {
+  it("reads pages with little search text first, then long-snippet pages", async () => {
     const t = setup();
     const [community] = searchResults.community;
     const [web] = searchResults.web;
@@ -399,7 +399,7 @@ describe("pain discovery handler", () => {
     t.llm.script(emptyDiscovery(), emptyDiscovery());
     await t.handler.execute(t.context);
     const urls = t.extraction.calls.map((call) => (call as { url: string }).url);
-    expect(urls).toEqual([web.url]);
+    expect(urls[0]).toBe(web.url);
   });
 
   it("analyzes up to ten snippet-only sources per call, community sources first", async () => {

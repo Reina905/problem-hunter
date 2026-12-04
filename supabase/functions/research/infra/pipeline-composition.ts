@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import { makeAgentHandlers } from "../application/agents/agent-handlers.ts";
 import { toAgentSettings } from "../application/agents/agent-settings.ts";
+import { setDiscardLogSink } from "../application/agents/shared/agent-runtime.ts";
 import { makeSupabaseAgentRunRecorder } from "./supabase-agent-run-recorder.ts";
 import { makeSupabaseCheckpointStore } from "./supabase-checkpoint-store.ts";
 import { makeSupabaseEvidenceStore } from "./supabase-evidence-store.ts";
@@ -239,14 +240,15 @@ export function makePipelineComposition(
   const stageHandlers: readonly StageHandler[] | undefined =
     options.handlers ??
     (options.withAgentHandlers === true
-      ? makeAgentHandlers({
+      ? (setDiscardLogSink((entry) => console.error(JSON.stringify(entry))),
+        makeAgentHandlers({
           settings: toAgentSettings(parseAgentEnv(env), providerConfiguration, settings),
           checkpoints: makeSupabaseCheckpointStore(client),
           findings: makeSupabaseFindingsStore(client),
           evidence: makeSupabaseEvidenceStore(client),
           runs: makeSupabaseAgentRunRecorder(client),
           clock,
-        })
+        }))
       : undefined);
   const handlers =
     stageHandlers === undefined ? EMPTY_HANDLER_REGISTRY : makeHandlerRegistry(stageHandlers);

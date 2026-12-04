@@ -69,8 +69,13 @@ export interface AgentRuntime {
   consumeSources(count: number): void;
   /** Requirement 3.7: what to do when the guard refuses and work remains. */
   onWorkRemaining(): { readonly outcome: StageOutcome; readonly truncated: boolean };
-  /** Counts items discarded for reference-integrity reasons (Requirement 10.8). */
-  discard(count?: number): void;
+  /**
+   * Counts items discarded for reference-integrity reasons (Requirement 10.8). `reason` is a
+   * fixed code (never model text) used only for the diagnostic log of discards.
+   */
+  discard(count?: number, reason?: DiscardReason): void;
+  /** Discard counts by reason since the runtime was created. */
+  discardReasons(): Readonly<Partial<Record<DiscardReason, number>>>;
   limitationRecords(): readonly LimitationCount[];
 }
 
@@ -81,6 +86,45 @@ function abortError(signal: StageAbortSignal): unknown {
   return error;
 }
 
+/** Fixed reasons an item is discarded. Diagnostic only; never shown to users. */
+export type DiscardReason =
+  | "unknown_handle"
+  | "excerpt_not_in_source"
+  | "excerpt_empty_or_too_long"
+  | "duplicate_or_full"
+  | "no_verified_evidence"
+  | "claim_unsupported"
+  | "unsupported_detail"
+  | "empty_title"
+  | "other";
+
+export interface DiscardLogEntry {
+  readonly event: "items_discarded";
+  readonly stage: string;
+  readonly reasons: Readonly<Partial<Record<DiscardReason, number>>>;
+}
+
+let discardLogSink: ((entry: DiscardLogEntry) => void) | null = null;
+
+/**
+ * Installed once by the worker composition root. Receives fixed codes and counts only, never
+ * model output, source text, or identifiers of a person.
+ */
+export function setDiscardLogSink(sink: ((entry: DiscardLogEntry) => void) | null): void {
+  discardLogSink = sink;
+}
+
+/** Writes one line with the discard counts of a finished stage attempt, when any. */
+export function logDiscards(stage: string, runtime: Pick<AgentRuntime, "discardReasons">): void {
+  const reasons = runtime.discardReasons();
+  if (discardLogSink === null || Object.keys(reasons).length === 0) return;
+  try {
+    discardLogSink({ event: "items_discarded", stage, reasons });
+  } catch {
+    // Logging never changes the outcome of a stage.
+  }
+}
+
 export function createAgentRuntime(init: AgentRuntimeInit): AgentRuntime {
   const { settings, clock, abortSignal, attempt, allotment } = init;
   const startedAtMs = clock.now().getTime();
@@ -88,6 +132,7 @@ export function createAgentRuntime(init: AgentRuntimeInit): AgentRuntime {
     ...(init.checkpoint?.used ?? emptyUsage()),
   };
   const limitations = makeLimitationTally();
+  const discards: Partial<Record<DiscardReason, number>> = {};
   let exhaustedRecorded = false;
 
   const elapsedMs = () => clock.now().getTime() - startedAtMs;
@@ -132,9 +177,11 @@ export function createAgentRuntime(init: AgentRuntimeInit): AgentRuntime {
       }
       return { outcome: "continue", truncated: false };
     },
-    discard(count = 1) {
+    discard(count = 1, reason: DiscardReason = "other") {
       limitations.add("items_discarded", count);
+      discards[reason] = (discards[reason] ?? 0) + count;
     },
+    discardReasons: () => ({ ...discards }),
     limitationRecords: () => limitations.toRecords(),
   };
 }

@@ -365,32 +365,3 @@
   height: 100%;
   border-color: var(--color-stage-4);
 }
-/* Weak signals: single-source problems, set apart from the confirmed ones with a dashed edge. */
-.results-weak-list {
-  display: grid;
-  gap: var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.results-weak-list .results-pain-point {
-  border: 2px dashed var(--color-kind-border);
-}
-.results-weak-list .results-pain-point h3 a {
-  color: var(--color-ink);
-  text-decoration: none;
-}
-.results-weak-badge {
-  justify-self: start;
-  width: fit-content;
-  margin: 0;
-  padding: 3px 12px;
-  border: 1px dashed var(--color-kind-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-tint);
-  color: var(--color-ink);
-  font-size: var(--text-small);
-  font-weight: var(--weight-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}

@@ -23,22 +23,12 @@ export const INTENSITY_LEVEL_LABELS = { low: "Low", medium: "Medium", high: "Hig
 
 /**
  * The list shows only validated pain points: at least two independent sources describe them.
- * Weak ones are listed apart (`weakOnly`) and candidate ones stay hidden.
+ * Candidate and weak ones stay reachable through the evidence explorer.
  */
 export function confirmedOnly(items: readonly PainPointSummary[]): readonly PainPointSummary[] {
   return items.filter((item) => item.validationStatus === "validated");
 }
 
-/** Weak pain points (one independent source), best supported first, stable. */
-export function weakOnly(items: readonly PainPointSummary[]): readonly PainPointSummary[] {
-  return items
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.validationStatus === "weak")
-    .sort(
-      (a, b) => b.item.independentSourceCount - a.item.independentSourceCount || a.index - b.index,
-    )
-    .map(({ item }) => item);
-}
 export function parseSourceSort(value: string): SourceSort {
   return value === "most" || value === "least" ? value : "none";
 }

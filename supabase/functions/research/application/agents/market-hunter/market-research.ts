@@ -26,6 +26,7 @@ import type {
 } from "../../ports/stage-handler.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
+  logDiscards,
   advanceCheckpoint,
   createAgentRuntime,
   initialCheckpoint,
@@ -206,6 +207,7 @@ export function makeMarketResearchHandler(
         if (sourcesSeen === 0) runtime.limitations.add("no_sources_found");
         else if (searchedTypes.size < 2) runtime.limitations.add("single_source_type");
       }
+      logDiscards(STAGE, runtime);
       const records = runtime.limitationRecords();
       if (records.length > 0) {
         await ports.findings.recordLimitations(sessionId, STAGE, records);
@@ -220,7 +222,7 @@ export function makeMarketResearchHandler(
 
 function validatedPainPoints(snapshot: FindingsSnapshot): SnapshotPainPoint[] {
   return snapshot.painPoints
-    .filter((painPoint) => painPoint.validationStatus !== "candidate")
+    .filter((painPoint) => painPoint.validationStatus === "validated")
     .sort((a, b) => {
       const byTitle = normalizeKey(a.title).localeCompare(normalizeKey(b.title));
       return byTitle !== 0 ? byTitle : a.painPointId.localeCompare(b.painPointId);

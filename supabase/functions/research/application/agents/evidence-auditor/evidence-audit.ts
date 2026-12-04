@@ -16,6 +16,7 @@ import { ProviderError } from "../../provider-error.ts";
 import { isBudgetRefusal } from "../shared/degrade.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
+  logDiscards,
   advanceCheckpoint,
   createAgentRuntime,
   initialCheckpoint,
@@ -84,6 +85,8 @@ export function makeEvidenceAuditHandler(
       }
       const result = await opportunityPhase({ context, ports, settings, runtime, checkpoint });
       if (result.status === "continue") return "continue";
+
+      logDiscards(STAGE, runtime);
 
       const records = runtime.limitationRecords();
       if (records.length > 0) await ports.findings.recordLimitations(sessionId, STAGE, records);

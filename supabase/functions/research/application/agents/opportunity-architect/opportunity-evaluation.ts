@@ -20,6 +20,7 @@ import {
 import { degradeAnalysis } from "../shared/degrade.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
+  logDiscards,
   advanceCheckpoint,
   createAgentRuntime,
   initialCheckpoint,
@@ -212,6 +213,7 @@ export function makeOpportunityEvaluationHandler(
     runtime: AgentRuntime,
     outcome: StageOutcome,
   ): Promise<StageOutcome> {
+    logDiscards(STAGE, runtime);
     const records = runtime.limitationRecords();
     if (records.length > 0) {
       await ports.findings.recordLimitations(context.sessionId, STAGE, records);
