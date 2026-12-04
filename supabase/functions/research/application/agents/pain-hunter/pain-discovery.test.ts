@@ -256,7 +256,7 @@ describe("pain discovery handler", () => {
     expect(limitations(t.data)).toMatchObject({ items_discarded: 1 });
     expect(t.recorder.details(t.runId)).toEqual({
       model: "in-memory-model",
-      promptVersion: "pain-hunter.discovery@1",
+      promptVersion: "pain-hunter.discovery@2",
     });
     expect(t.checkpoints.isComplete(t.sessionId, "pain_discovery")).toBe(true);
     const stored = await t.checkpoints.load(t.sessionId, "pain_discovery");
@@ -499,7 +499,7 @@ describe("pain discovery handler", () => {
 
       await t.cached.analyze(sent.request, {
         ...sent.descriptor,
-        promptVersion: "pain-hunter.discovery@2",
+        promptVersion: "pain-hunter.discovery@99",
       });
       expect(t.llm.calls).toHaveLength(callsBefore + 1);
     });

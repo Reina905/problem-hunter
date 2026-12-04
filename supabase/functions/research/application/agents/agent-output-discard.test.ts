@@ -282,12 +282,13 @@ const evaluation = (opportunity: string) => ({
 });
 
 describe("handler discard of model output", () => {
-  it("lets INVALID_OUTPUT propagate for a schema-invalid response and persists nothing", async () => {
+  it("completes with only the computed scores and records stage_truncated for a schema-invalid response", async () => {
     const t = await setup();
     t.llm.script(analysisFixtures.opportunityEvaluation.invalid.unknownField);
-    await expect(t.handler.execute(t.context)).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
-    expect(t.data.tables.scores.size).toBe(0);
-    expect(t.checkpoints.isComplete(t.sessionId, "opportunity_evaluation")).toBe(false);
+    await expect(t.handler.execute(t.context)).resolves.toBe("completed");
+    expect(t.feasibility()).toHaveLength(0);
+    expect(t.limitations()).toMatchObject({ stage_truncated: 1 });
+    expect(t.checkpoints.isComplete(t.sessionId, "opportunity_evaluation")).toBe(true);
   });
 
   it("persists the resolvable items and records items_discarded with the count for unresolvable handles", async () => {

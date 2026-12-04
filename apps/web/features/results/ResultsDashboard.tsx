@@ -158,8 +158,7 @@ function PainPoints({
     <section className="results-pain-points" aria-label={PAIN_POINTS_HEADING}>
       <h2>{PAIN_POINTS_HEADING}</h2>
       <p className="results-pain-points-intro">
-        Each card is a problem people described in public sources, with a link to what they wrote.
-        Under it are the ideas to solve it.
+        Each card is a problem the research confirmed. Under it are the ideas to solve it.
       </p>
       {entries.map(({ painPoint, opportunities }) => (
         <article

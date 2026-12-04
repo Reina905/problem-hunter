@@ -22,11 +22,11 @@ export const FREQUENCY_LABELS: Readonly<Record<ObservedFrequency, string>> = Obj
 export const INTENSITY_LEVEL_LABELS = { low: "Low", medium: "Medium", high: "High" } as const;
 
 /**
- * The list shows every pain point whose validation finished (`validated` or `weak`): each one
- * quotes a real source. Unfinished candidates are not shown.
+ * The list shows only validated pain points: at least two independent sources describe them.
+ * Candidate and weak ones stay reachable through the evidence explorer.
  */
 export function confirmedOnly(items: readonly PainPointSummary[]): readonly PainPointSummary[] {
-  return items.filter((item) => item.validationStatus !== "candidate");
+  return items.filter((item) => item.validationStatus === "validated");
 }
 
 export function parseSourceSort(value: string): SourceSort {

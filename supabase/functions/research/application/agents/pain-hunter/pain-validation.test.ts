@@ -290,7 +290,7 @@ describe("pain validation handler", () => {
     expect(limitations(t.data).no_validated_pain_points).toBeUndefined();
     expect(t.recorder.details(t.runId)).toEqual({
       model: "in-memory-model",
-      promptVersion: "pain-hunter.validation@1",
+      promptVersion: "pain-hunter.validation@2",
     });
     expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(true);
   });
@@ -541,7 +541,7 @@ describe("pain validation handler", () => {
 
       await t.cached.analyze(sent.request, {
         ...sent.descriptor,
-        promptVersion: "pain-hunter.validation@2",
+        promptVersion: "pain-hunter.validation@99",
       });
       expect(t.llm.calls).toHaveLength(before + 1);
     });

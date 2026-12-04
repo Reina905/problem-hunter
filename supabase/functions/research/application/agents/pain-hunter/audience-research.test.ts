@@ -112,7 +112,7 @@ describe("audience research handler", () => {
 
     expect(runs.details(runId)).toEqual({
       model: "test-model",
-      promptVersion: "pain-hunter.audience@1",
+      promptVersion: "pain-hunter.audience@2",
     });
     const checkpoint = await checkpoints.load(SESSION, "audience_research");
     expect(checkpoint?.used).toMatchObject({ queries: 4, extractions: 0, analyses: 1 });
@@ -287,7 +287,7 @@ describe("audience research handler", () => {
 
       await cached.analyze(sent.request, {
         ...sent.descriptor,
-        promptVersion: "pain-hunter.audience@2",
+        promptVersion: "pain-hunter.audience@99",
       });
       expect(llm.calls).toHaveLength(before + 1);
     });

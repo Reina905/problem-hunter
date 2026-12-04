@@ -573,7 +573,7 @@ const discoveryWith = (changes: Record<string, unknown>) =>
 
 export const analysisFixtures = {
   audience: {
-    promptVersion: "pain-hunter.audience@1",
+    promptVersion: "pain-hunter.audience@2",
     valid: audienceValid,
     invalid: invalidSet(
       audienceValid,
@@ -589,7 +589,7 @@ export const analysisFixtures = {
     schemaValidInvalid: [],
   },
   discovery: {
-    promptVersion: "pain-hunter.discovery@1",
+    promptVersion: "pain-hunter.discovery@2",
     valid: discoveryValid,
     invalid: invalidSet(
       discoveryValid,
@@ -649,7 +649,7 @@ export const analysisFixtures = {
     ],
   },
   validation: {
-    promptVersion: "pain-hunter.validation@1",
+    promptVersion: "pain-hunter.validation@2",
     valid: validationValid,
     invalid: invalidSet(
       validationValid,
@@ -668,7 +668,7 @@ export const analysisFixtures = {
     schemaValidInvalid: ["fabricatedHandle", "nonVerbatimExcerpt"],
   },
   marketResearch: {
-    promptVersion: "market-hunter.competitors@1",
+    promptVersion: "market-hunter.competitors@2",
     valid: competitorsValid,
     invalid: invalidSet(
       competitorsValid,
@@ -708,7 +708,7 @@ export const analysisFixtures = {
     schemaValidInvalid: ["pricingWithoutCommercialEvidence", "fabricatedHandle"],
   },
   marketGap: {
-    promptVersion: "market-hunter.gaps@1",
+    promptVersion: "market-hunter.gaps@2",
     valid: gapsValid,
     invalid: invalidSet(
       gapsValid,
@@ -740,7 +740,7 @@ export const analysisFixtures = {
     schemaValidInvalid: ["fabricatedHandle"],
   },
   opportunityGeneration: {
-    promptVersion: "opportunity-architect.generation@1",
+    promptVersion: "opportunity-architect.generation@2",
     valid: generationValid,
     invalid: invalidSet(
       generationValid,
@@ -790,7 +790,7 @@ export const analysisFixtures = {
     schemaValidInvalid: ["unknownReliesOnHandle", "personaWithQuotation", "duplicateFindings"],
   },
   opportunityEvaluation: {
-    promptVersion: "opportunity-architect.evaluation@1",
+    promptVersion: "opportunity-architect.evaluation@2",
     valid: evaluationValid,
     invalid: invalidSet(
       evaluationValid,
@@ -836,7 +836,7 @@ export const analysisFixtures = {
   },
   /** Claim audit: `(claim, evidence)` pair judgments. */
   claimAudit: {
-    promptVersion: "evidence-auditor.judgment@1",
+    promptVersion: "evidence-auditor.judgment@2",
     valid: judgmentValid,
     invalid: invalidSet(
       judgmentValid,

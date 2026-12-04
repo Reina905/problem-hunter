@@ -441,10 +441,11 @@ const TRANSIENT: readonly {
 ];
 
 describe("a transient provider failure at each stage", () => {
-  // Pain validation degrades instead of failing on the last attempt; it has its own test below.
-  const cases = STAGES.filter((stage) => stage !== "pain_validation").flatMap((stage) =>
-    TRANSIENT.map((t) => [stage, t] as const),
-  );
+  // Pain validation and opportunity evaluation degrade instead of failing on the last attempt;
+  // they have their own tests below.
+  const cases = STAGES.filter(
+    (stage) => stage !== "pain_validation" && stage !== "opportunity_evaluation",
+  ).flatMap((stage) => TRANSIENT.map((t) => [stage, t] as const));
 
   it.each(cases)(
     "%s / %j: retries without completing, then fails the session",
@@ -470,20 +471,21 @@ describe("a transient provider failure at each stage", () => {
     },
   );
 
-  it.each(TRANSIENT)(
-    "pain_validation / $code: retries, then completes truncated on the last attempt",
-    async (t) => {
-      const first = await prepare("pain_validation", 1);
-      first.world.setFault({ type: "provider", code: t.code });
-      expect(await first.deliver()).toBe("retried");
-      expect(await first.status()).toBe("pain_validation");
-      const last = await prepare("pain_validation", MAX_ATTEMPTS);
-      last.world.setFault({ type: "provider", code: t.code });
-      expect(await last.deliver()).toBe("executed");
-      expect(last.world.checkpoints.isComplete(last.world.id, "pain_validation")).toBe(true);
-      expect(await last.status()).not.toBe("failed");
-    },
-  );
+  it.each(
+    (["pain_validation", "opportunity_evaluation"] as const).flatMap((stage) =>
+      TRANSIENT.map((t) => [stage, t] as const),
+    ),
+  )("%s / %j: retries, then completes truncated on the last attempt", async (stage, t) => {
+    const first = await prepare(stage, 1);
+    first.world.setFault({ type: "provider", code: t.code });
+    expect(await first.deliver()).toBe("retried");
+    expect(await first.status()).toBe(stage);
+    const last = await prepare(stage, MAX_ATTEMPTS);
+    last.world.setFault({ type: "provider", code: t.code });
+    expect(await last.deliver()).toBe("executed");
+    expect(last.world.checkpoints.isComplete(last.world.id, stage)).toBe(true);
+    expect(await last.status()).not.toBe("failed");
+  });
   it("recovers on the next delivery once the provider answers, with the session still at the stage", async () => {
     const stage: ResearchStage = "pain_discovery";
     const p = await prepare(stage, 1);
@@ -531,21 +533,29 @@ describe("a permanent provider failure at each stage", () => {
 // ---------------------------------------------------------------------------
 
 describe("an invalid AI response at each stage", () => {
-  it.each(STAGES.map((stage) => [stage] as const))(
-    "%s: fails with invalid_output, persists nothing, and is not retried",
-    async (stage) => {
-      const p = await prepare(stage, 1);
-      const before = committed(p.world);
-      p.world.setFault({ type: "provider", code: "INVALID_OUTPUT" });
+  // Opportunity evaluation degrades to the computed scores instead of failing; see its own test.
+  it.each(
+    STAGES.filter((stage) => stage !== "opportunity_evaluation").map((stage) => [stage] as const),
+  )("%s: fails with invalid_output, persists nothing, and is not retried", async (stage) => {
+    const p = await prepare(stage, 1);
+    const before = committed(p.world);
+    p.world.setFault({ type: "provider", code: "INVALID_OUTPUT" });
 
-      expect(await p.deliver()).toBe("failed");
-      expect(await p.status()).toBe("failed");
-      expect(await p.failureCode()).toBe("invalid_output");
-      expect(p.jobs.requeues).toHaveLength(0);
-      expectStageNotCommitted(p, stage, before);
-    },
-  );
+    expect(await p.deliver()).toBe("failed");
+    expect(await p.status()).toBe("failed");
+    expect(await p.failureCode()).toBe("invalid_output");
+    expect(p.jobs.requeues).toHaveLength(0);
+    expectStageNotCommitted(p, stage, before);
+  });
 
+  it("opportunity_evaluation: completes with the computed scores and is not retried", async () => {
+    const p = await prepare("opportunity_evaluation", 1);
+    p.world.setFault({ type: "provider", code: "INVALID_OUTPUT" });
+    expect(await p.deliver()).toBe("executed");
+    expect(p.world.checkpoints.isComplete(p.world.id, "opportunity_evaluation")).toBe(true);
+    expect(await p.status()).not.toBe("failed");
+    expect(p.jobs.requeues).toHaveLength(0);
+  });
   it("treats an unparseable provider response as a failure that is not retried", async () => {
     const p = await prepare("pain_discovery", 1);
     p.world.setFault({ type: "provider", code: "INVALID_RESPONSE" });

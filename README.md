@@ -267,14 +267,14 @@ Every search and extraction costs Tavily credits. The cache and the per-session 
 
 ### 5.3 Supabase values
 
-| Value                                      | Local                                     | Hosted                                                                                                     |
-| ------------------------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| API URL                                    | `http://127.0.0.1:54321`                  | `https://<project-ref>.supabase.co` (Project Settings, API)                                                |
-| Anon key (`NEXT_PUBLIC_SUPABASE_ANON_KEY`) | `supabase status -o env`, line `ANON_KEY` | Project Settings, API Keys. The publishable key (`sb_publishable_...`) or the legacy `anon` key both work. |
-| Service-role key                           | not needed in a file                      | not needed in a file                                                                                       |
-| Project reference                          | not applicable                            | Project Settings, General, Reference ID                                                                    |
-| Database password                          | `postgres`                                | chosen when you create the project. Needed by `supabase link` and `supabase db push` only.                 |
-| Access token (`SUPABASE_ACCESS_TOKEN`)     | not needed                                | <https://supabase.com/dashboard/account/tokens>. Used only by `scripts/deployment-check.mjs`.              |
+| Value                                      | Local                                     | Hosted                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API URL                                    | `http://127.0.0.1:54321`                  | `https://<project-ref>.supabase.co` (Project Settings, API)                                                                                                                                                                                                                                                                 |
+| Anon key (`NEXT_PUBLIC_SUPABASE_ANON_KEY`) | `supabase status -o env`, line `ANON_KEY` | Project Settings, API Keys. Use the legacy `anon` key (legacy API keys tab). The functions recognize `SUPABASE_ANON_KEY`. The platform exposes the new publishable key as `SUPABASE_PUBLISHABLE_KEYS`, a name they do not read, so a publishable key is treated as a user token and may be rejected for anonymous visitors. |
+| Service-role key                           | not needed in a file                      | not needed in a file                                                                                                                                                                                                                                                                                                        |
+| Project reference                          | not applicable                            | Project Settings, General, Reference ID                                                                                                                                                                                                                                                                                     |
+| Database password                          | `postgres`                                | chosen when you create the project. Needed by `supabase link` and `supabase db push` only.                                                                                                                                                                                                                                  |
+| Access token (`SUPABASE_ACCESS_TOKEN`)     | not needed                                | <https://supabase.com/dashboard/account/tokens>. Used only by `scripts/deployment-check.mjs`.                                                                                                                                                                                                                               |
 
 Edge Functions receive `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` from the platform (and from `supabase functions serve` locally). You never copy the service-role key into `.env`, Vercel, or any browser variable. The CLI prints `Env name cannot start with SUPABASE_, skipping` for those names. That message is expected.
 
@@ -558,7 +558,7 @@ The built-in mail sender is heavily rate limited on hosted projects. For a publi
    | Name                            | Value                               |
    | ------------------------------- | ----------------------------------- |
    | `NEXT_PUBLIC_SUPABASE_URL`      | `https://<project-ref>.supabase.co` |
-   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the publishable or anon key         |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the legacy `anon` key               |
 
    Add nothing else. Never add the service-role key, provider keys, `DATABASE_URL`, `PIPELINE_WORKER_SECRET`, or `CACHE_ADMIN_SECRET` to Vercel.
 
@@ -613,10 +613,10 @@ curl -s -H "x-admin-secret: $CACHE_ADMIN_SECRET" https://<project-ref>.supabase.
 
 **Public (browser-safe), in `apps/web/.env.local` or Vercel**
 
-| Variable                        | Meaning                                                         |
-| ------------------------------- | --------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Supabase API URL                                                |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Anon or publishable key. Protected by RLS and the route checks. |
+| Variable                        | Meaning                                                 |
+| ------------------------------- | ------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Supabase API URL                                        |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Legacy anon key. Protected by RLS and the route checks. |
 
 **Providers and Supabase (Edge Function secrets or root `.env`)**
 

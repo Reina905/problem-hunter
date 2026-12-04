@@ -17,6 +17,7 @@ import {
   competitionScore,
   frequencyScore,
 } from "../../../domain/evidence/scores.ts";
+import { ProviderError } from "../../provider-error.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
   advanceCheckpoint,
@@ -202,6 +203,18 @@ function scoresFor(
   return result;
 }
 
+/** A malformed model answer never improves on retry. A transient failure is retried until the last attempt. */
+function isDegradableEvaluationFailure(error: unknown, isLastAttempt: boolean): boolean {
+  if (!(error instanceof ProviderError)) return false;
+  if (error.code === "INVALID_OUTPUT") return true;
+  return (
+    isLastAttempt &&
+    (error.code === "UNAVAILABLE" ||
+      error.code === "RATE_LIMITED" ||
+      error.code === "TIMEOUT" ||
+      error.code === "NETWORK_ERROR")
+  );
+}
 export function makeOpportunityEvaluationHandler(
   ports: OpportunityEvaluationPorts,
   settings: AgentSettings,
@@ -257,33 +270,41 @@ export function makeOpportunityEvaluationHandler(
         }
 
         const request = buildRequest(batch, snapshot, settings.llmMaxInputChars);
-        const response = await context.services.analyze(
-          {
-            systemInstruction: OPPORTUNITY_EVALUATION_SYSTEM_INSTRUCTION,
-            untrustedContent: [...request.parts],
-            outputSchema: OpportunityEvaluationOutputSchema,
-          },
-          {
-            ...OPPORTUNITY_EVALUATION_DESCRIPTOR,
-            outputSchemaVersion: String(OPPORTUNITY_EVALUATION_DESCRIPTOR.outputSchemaVersion),
-          },
-        );
-        await ports.recorder.recordRun(sessionId, STAGE, {
-          model: response.model,
-          promptVersion: OPPORTUNITY_EVALUATION_PROMPT_VERSION,
-        });
-        if (response.value.insufficientEvidence) runtime.limitations.add("insufficient_evidence");
-
         const evaluations = new Map<string, OpportunityEvaluationItem>();
-        for (const item of response.value.evaluations) {
-          const target = request.opportunityByHandle.get(item.opportunity);
-          if (target === undefined) {
-            runtime.discard();
-            continue;
+        try {
+          const response = await context.services.analyze(
+            {
+              systemInstruction: OPPORTUNITY_EVALUATION_SYSTEM_INSTRUCTION,
+              untrustedContent: [...request.parts],
+              outputSchema: OpportunityEvaluationOutputSchema,
+            },
+            {
+              ...OPPORTUNITY_EVALUATION_DESCRIPTOR,
+              outputSchemaVersion: String(OPPORTUNITY_EVALUATION_DESCRIPTOR.outputSchemaVersion),
+            },
+          );
+          await ports.recorder.recordRun(sessionId, STAGE, {
+            model: response.model,
+            promptVersion: OPPORTUNITY_EVALUATION_PROMPT_VERSION,
+          });
+          if (response.value.insufficientEvidence) {
+            runtime.limitations.add("insufficient_evidence");
           }
-          evaluations.set(target.opportunityId, item);
+          for (const item of response.value.evaluations) {
+            const target = request.opportunityByHandle.get(item.opportunity);
+            if (target === undefined) {
+              runtime.discard();
+              continue;
+            }
+            evaluations.set(target.opportunityId, item);
+          }
+        } catch (error) {
+          // The model's estimates are optional. A malformed answer, or an unavailable model on the
+          // last attempt, must not fail the research: the batch keeps only the scores the system
+          // computes itself (frequency and competition) and the stage records that it was cut short.
+          if (!isDegradableEvaluationFailure(error, runtime.isLastAttempt)) throw error;
+          runtime.limitations.add("stage_truncated");
         }
-
         const unit = ScoresUnitSchema.parse({
           opportunities: batch.opportunities.map((opportunity) => ({
             opportunityId: opportunity.opportunityId,

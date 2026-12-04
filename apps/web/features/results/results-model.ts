@@ -13,9 +13,10 @@ export const AUDIT_DISCLAIMER =
 
 export const PARTIAL_RESULTS_NOTE = "The findings shown are partial and not fully audited.";
 
-export const INSUFFICIENT_EVIDENCE_TITLE = "We couldn't find a problem backed by a real source.";
+export const INSUFFICIENT_EVIDENCE_TITLE =
+  "We couldn't confirm any problem with enough independent sources.";
 export const INSUFFICIENT_EVIDENCE_EXPLANATION =
-  "Every problem shown quotes what real people wrote in a public source. None of the pages collected had such a quote, so nothing is shown rather than guessing. A broader audience or region may find more.";
+  "A problem is shown only when at least two independent sources describe it. Nothing met that bar, so nothing is shown rather than guessing. A broader audience or region may find more.";
 
 export const UNAVAILABLE_TITLE = "Research not found";
 export const UNAVAILABLE_EXPLANATION = "We could not find that, or you do not have access to it.";
@@ -98,16 +99,16 @@ export function limitationStageName(stage: string): string {
 }
 
 /**
- * A pain point is a finding once validation finished (`validated` or `weak`): each one quotes a
- * real source, verified word for word. Unfinished candidates are not shown. The best-supported
- * problems come first.
+ * Only validated pain points are findings: they rest on at least two independent sources.
+ * Candidate and weak ones stay in the evidence explorer but are not presented as results.
+ * The best-supported problems come first.
  */
 export function confirmedPainPoints(
   entries: ResultsOverview["painPoints"],
 ): ResultsOverview["painPoints"] {
   return entries
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => entry.painPoint.validationStatus !== "candidate")
+    .filter(({ entry }) => entry.painPoint.validationStatus === "validated")
     .sort(
       (a, b) =>
         b.entry.painPoint.independentSourceCount - a.entry.painPoint.independentSourceCount ||
@@ -118,8 +119,7 @@ export function confirmedPainPoints(
 
 /** The one fact shown for a pain point. Counts sources, never customers (Requirement 15.3). */
 export function independentSourcesText(sourceCount: number): string {
-  if (sourceCount <= 1) return "Found in 1 source";
-  return `Confirmed by ${sourceCount} independent sources`;
+  return `Confirmed by ${sourceCount} independent ${sourceCount === 1 ? "source" : "sources"}`;
 }
 
 export const PAIN_POINTS_HEADING = "Problems and the ideas to solve them";

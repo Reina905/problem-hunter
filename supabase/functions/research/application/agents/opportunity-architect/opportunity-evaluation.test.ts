@@ -280,7 +280,7 @@ describe("opportunity evaluation handler", () => {
       it(
         schemaValid
           ? "is discarded by the handler checks"
-          : "is rejected as INVALID_OUTPUT and persists no scores",
+          : "is rejected as INVALID_OUTPUT and keeps only the computed scores",
         async () => {
           const t = await setup();
           t.llm.script(output);
@@ -291,18 +291,22 @@ describe("opportunity evaluation handler", () => {
               [...t.data.tables.limitations.values()].map((l) => `${l.code}:${l.count}`),
             ).toContain("items_discarded:1");
           } else {
-            await expect(t.handler.execute(t.context)).rejects.toMatchObject({
-              code: "INVALID_OUTPUT",
-            });
-            expect(t.data.tables.scores.size).toBe(0);
-            expect(t.checkpoints.isComplete(t.sessionId, "opportunity_evaluation")).toBe(false);
+            await expect(t.handler.execute(t.context)).resolves.toBe("completed");
+            const dimensions = new Set(
+              [...t.data.tables.scores.values()].map((row) => row.dimension),
+            );
+            expect([...dimensions].sort()).toEqual(["competition", "frequency"]);
+            expect(
+              [...t.data.tables.limitations.values()].map((l) => `${l.code}:${l.count}`),
+            ).toContain("stage_truncated:1");
+            expect(t.checkpoints.isComplete(t.sessionId, "opportunity_evaluation")).toBe(true);
           }
         },
       );
     },
   );
 
-  it("rejects an output that evaluates the same opportunity twice and stores no scores", async () => {
+  it("treats an output that evaluates the same opportunity twice as malformed and keeps only the computed scores", async () => {
     const t = await setup();
     const repeated = { opportunity: "O01", scores: [score("feasibility", 60)] };
     t.llm.script({
@@ -311,8 +315,9 @@ describe("opportunity evaluation handler", () => {
       evaluations: [repeated, { ...repeated, scores: [score("feasibility", 90)] }],
     });
 
-    await expect(t.handler.execute(t.context)).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
-    expect(t.data.tables.scores.size).toBe(0);
+    await expect(t.handler.execute(t.context)).resolves.toBe("completed");
+    const dimensions = new Set([...t.data.tables.scores.values()].map((row) => row.dimension));
+    expect([...dimensions].sort()).toEqual(["competition", "frequency"]);
   });
 
   it("completes with computed scores only when the model returns no evaluations", async () => {

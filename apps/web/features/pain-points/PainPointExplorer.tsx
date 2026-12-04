@@ -158,7 +158,7 @@ export function PainPointExplorer({ sessionId, api, hints }: PainPointExplorerPr
       className="pain-point-explorer"
       eyebrow="Confirmed problems"
       title="Pain points"
-      subtitle="Each problem quotes what real people wrote, with links to the sources."
+      subtitle="Each problem here is described by at least two independent sources."
       back={{ href: `/research/${sessionId}`, label: "Back to the research" }}
     >
       {isUuid(sessionId) ? (

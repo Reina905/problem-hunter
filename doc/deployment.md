@@ -128,7 +128,7 @@ Create the Vercel project from the repository with Root Directory `apps/web` and
 | Variable | Value |
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | the hosted project API URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the publishable (or anon) key of the hosted project |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the legacy `anon` key of the hosted project (the functions recognize `SUPABASE_ANON_KEY`, not the publishable key) |
 
 Do not add the service role key, a provider key, `DATABASE_URL`, `PIPELINE_WORKER_SECRET`, or `CACHE_ADMIN_SECRET` to Vercel. Neither the browser nor the Credential_Proxy needs them. After the first deployment, add the Vercel origin to `ALLOWED_ORIGINS` and to the Auth settings (sections 3 and 4), and set `WEB_APP_ORIGIN` for the deployment check.
 
@@ -191,6 +191,10 @@ pnpm check:migrations
 ```
 
 Both the hooks and the schema check must report "in sync" for migrations (compared by name, never by version, because the hosted version is the apply time), functions, and the schema. `pnpm check:schema` compares the local database, which `supabase start` builds from the migrations, with the migrations. The hosted project is compared by the session-start hook through the Supabase power.
+
+### Name comparison does not detect stale code
+
+The hook compares function names only. A function can have the right name and old code, because each deployed bundle includes its own copy of `supabase/functions/research/`, `_shared/`, and `packages/contracts/`. After any change to those folders, redeploy every function that imports them (`scripts/deploy-functions.mjs` selects them). To verify, call `get_edge_function` through the Supabase power and compare each returned file with the repository file of the same path.
 
 ### Drift exclusion list
 

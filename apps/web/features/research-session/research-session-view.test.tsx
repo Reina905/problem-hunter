@@ -142,7 +142,7 @@ describe("ResearchSessionView", () => {
 
     progressState.current = progress("completed");
     act(() => update());
-    await screen.findByText("We couldn't find a problem backed by a real source.");
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
     expect(screen.queryByRole("list", { name: "Research stages" })).toBeNull();
     expect(getResults).toHaveBeenCalledTimes(1);
   });
@@ -151,7 +151,7 @@ describe("ResearchSessionView", () => {
     const getResults = vi.fn().mockResolvedValue(resultsResponse);
     progressState.current = progress("completed");
     setup(getResults);
-    await screen.findByText("We couldn't find a problem backed by a real source.");
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
     expect(getResults).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("list", { name: "Research stages" })).toBeNull();
   });
@@ -160,14 +160,14 @@ describe("ResearchSessionView", () => {
     const getResults = vi.fn().mockResolvedValue(resultsResponse);
     progressState.current = progress("completed");
     const { unmount } = setup(getResults);
-    await screen.findByText("We couldn't find a problem backed by a real source.");
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
     expect(beforeUnloadPrevented()).toBe(true);
     expect(screen.getByRole("complementary", { name: "Research retention" })).toBeTruthy();
     unmount();
 
     progressState.current = progress("completed", { isSaved: true });
     setup(getResults);
-    await screen.findByText("We couldn't find a problem backed by a real source.");
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
     expect(beforeUnloadPrevented()).toBe(false);
   });
 
@@ -182,7 +182,7 @@ describe("ResearchSessionView", () => {
       vi.fn().mockResolvedValue(resultsResponse),
       makeHintStore(null, () => 0),
     );
-    await screen.findByText("We couldn't find a problem backed by a real source.");
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
     expect(beforeUnloadPrevented()).toBe(false);
   });
 

@@ -71,7 +71,7 @@ function renderList(getResults: ReturnType<typeof vi.fn>) {
   );
 }
 
-const EMPTY_TITLE = "We couldn't find a problem backed by a real source.";
+const EMPTY_TITLE = "We couldn't confirm any problem with enough independent sources.";
 
 describe("pain-point model", () => {
   const items = [
@@ -80,7 +80,7 @@ describe("pain-point model", () => {
     summary(3, { independentSourceCount: 2 }),
   ];
   it("keeps only validated pain points and sorts by source count without mutating", () => {
-    expect(confirmedOnly(items).map((i) => i.title)).toEqual(["Pain 1", "Pain 2", "Pain 3"]);
+    expect(confirmedOnly(items).map((i) => i.title)).toEqual(["Pain 2", "Pain 3"]);
     expect(
       confirmedOnly([summary(9, { validationStatus: "candidate" })]).map((i) => i.title),
     ).toEqual([]);
@@ -116,7 +116,7 @@ describe("PainPointExplorer", () => {
       expect(screen.queryByText(removed)).toBeNull();
     }
   });
-  it("shows weak pain points, hides candidates, and sorts in the browser with one request", async () => {
+  it("hides weak and candidate pain points, and sorts in the browser with one request", async () => {
     const getResults = vi.fn().mockReturnValue(
       envelope({
         painPoints: [
@@ -128,25 +128,25 @@ describe("PainPointExplorer", () => {
       }),
     );
     renderList(getResults);
-    await screen.findByText("3 problems found");
-    expect(screen.getByRole("heading", { name: "Pain 1" })).toBeTruthy();
+    await screen.findByText("2 problems found");
+    expect(screen.queryByRole("heading", { name: "Pain 1" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Pain 3" })).toBeNull();
     fireEvent.change(screen.getByLabelText(/Sort by independent sources/), {
       target: { value: "most" },
     });
     const titles = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles().filter((t) => t?.startsWith("Pain"))).toEqual(["Pain 4", "Pain 2", "Pain 1"]);
+    expect(titles().filter((t) => t?.startsWith("Pain"))).toEqual(["Pain 4", "Pain 2"]);
     expect(getResults).toHaveBeenCalledTimes(1);
   });
   it("shows the honest empty state when nothing was returned", async () => {
     renderList(vi.fn().mockReturnValue(envelope({ painPoints: [] })));
     await screen.findByText(EMPTY_TITLE);
   });
-  it("shows the honest empty state when no pain point finished validation", async () => {
+  it("shows the honest empty state when no pain point has two independent sources", async () => {
     renderList(
       vi.fn().mockReturnValue(
         envelope({
-          painPoints: [summary(1, { independentSourceCount: 1, validationStatus: "candidate" })],
+          painPoints: [summary(1, { independentSourceCount: 1, validationStatus: "weak" })],
         }),
       ),
     );
