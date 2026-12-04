@@ -36,6 +36,9 @@ problem-hunter/
 │   ├── specs/
 │   └── hooks/
 │
+├── .github/
+│   └── workflows/ci.yml
+│
 ├── apps/
 │   └── web/
 │
@@ -45,23 +48,34 @@ problem-hunter/
 ├── supabase/
 │   ├── functions/
 │   ├── migrations/
+│   ├── tests/db/
 │   └── config.toml
 │
+├── e2e/
+├── scripts/
 ├── doc/
+│   ├── spec-project.md
+│   └── deployment.md
 │
 ├── .env.example
 ├── .gitignore
+├── eslint.config.mjs
 ├── package.json
 ├── pnpm-workspace.yaml
 ├── pnpm-lock.yaml
+├── prettier.config.mjs
 ├── tsconfig.base.json
+├── tsconfig.scripts.json
+├── vitest.config.mjs (plus vitest.db.config.mjs and vitest.live.config.mjs)
 ├── LICENSE
 └── README.md
 ```
 
-This represents the intended organizational structure, not a requirement to create every directory immediately.
+This is the structure of the implemented repository. Only directories and files required by implemented functionality should be created.
 
-Only directories and files required by implemented functionality should be created.
+`README.md` is the single contributor and operator guide: setup, local and hosted runs, credentials, Kiro usage, scripts, and reference. There is no separate `CONTRIBUTING.md`.
+
+`e2e/` holds the Playwright journeys and their fake backend. `scripts/` holds repository-level checks (secret scan, migration safety, schema drift, hook guard, changed-file check) and the deploy and deployment-check scripts. `supabase/tests/db/` holds the database tests.
 
 ## 3\. Applications
 
@@ -78,13 +92,16 @@ Expected organizational areas:
 - `features/`: User-facing product capabilities.
 - `hooks/`: Reusable React hooks.
 - `lib/`: Frontend-specific integrations and supporting functionality.
-- `public/`: Static assets.
+
+There is no `public/` directory: icons and illustrations are inline SVG or CSS, and the one font (DM Sans) is committed under `app/fonts/` and loaded through `next/font/local`.
 
 Feature-specific components and logic should remain within their corresponding feature when they are not genuinely reusable.
 
 Avoid turning `components/` or `lib/` into generic containers for unrelated functionality.
 
 The web application must not contain Research Engine execution or direct provider implementations.
+
+`app/api/ph/[route]/route.ts` is the Credential_Proxy, a thin same-origin Route Handler. It forwards a fixed allow-list of Edge Function routes, attaches the anonymous credential from an `HttpOnly` cookie server-side, and contains no research logic. All data requests from the browser go through it. The browser talks to Supabase directly only for Auth and private Realtime through supabase-js. It never calls an Edge Function directly.
 
 ## 4\. Shared Packages
 
@@ -119,11 +136,19 @@ Contains Supabase Edge Functions.
 
 Research Engine execution and agent orchestration must remain within this backend environment.
 
-Public API operations are exposed as Edge Functions under `/functions/v1/`. The spec-project document lists these conceptual routes: `research-create`, `research-status`, `research-results`, `research-save`, `research-library`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, `opportunity-audit`, `generate-specification`, `export-kiro-spec`, `cache-stats`, and `cache-invalidate`. Names may change during implementation, and related routes may share one function. The spec that owns each route is listed in `spec-roadmap.md`. Cache administration endpoints are server-side only. Every endpoint must validate permissions, usage limits, and record ownership.
+Public API operations are exposed as Edge Functions under `/functions/v1/`, one directory with an `index.ts` per function. The implemented functions are:
+
+- Research: `research-create`, `research-status`, `research-cancel`, `research-worker` (called only by `pg_cron`).
+- Results: `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, `opportunity-audit`.
+- Application: `research-save`, `research-library`, `generate-specification`, `export-kiro-spec`.
+- Server-side administration: `cache-stats`, `cache-invalidate`.
+- Operations: `health`.
+
+The spec that owns each route is listed in `spec-roadmap.md`, and the table of methods and authorization is in `README.md`. Every function sets `verify_jwt = false` in `supabase/config.toml` and authenticates the request itself. Cache administration and the worker are server-side only and reject requests without their shared secret. Every endpoint validates permissions, usage limits, and record ownership.
 
 ### supabase/functions/research/
 
-Contains the research entry point and orchestration capabilities.
+Contains the Research Engine as a shared module: `domain/`, `application/` (use cases, ports, agents, cache manager), `infra/` (Supabase repositories, provider adapters, composition roots), and `testing/` (in-memory doubles, fixtures, contract suites). It has no `index.ts` of its own and is not deployed as a function. The route functions import it through `mod.ts`.
 
 The Research Engine and its four specialized agents must be organized into cohesive internal modules.
 
@@ -180,7 +205,7 @@ It may include:
 - Deployment documentation.
 - Integration references.
 
-Product vision, architectural guidelines, and implementation specifications should remain in their respective Kiro directories rather than being duplicated in `doc/`.
+`doc/deployment.md` is the deployment runbook and holds the recorded deployment check. Product vision, architectural guidelines, and implementation specifications should remain in their respective Kiro directories rather than being duplicated in `doc/`.
 
 ## 8\. Dependency Boundaries
 

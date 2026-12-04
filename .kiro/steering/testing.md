@@ -116,6 +116,8 @@ Priority workflows:
 
 E2E tests should focus on critical user journeys rather than every possible interface interaction.
 
+Implementation: `e2e/` holds Playwright journeys that run the real Next.js production build against a fake backend (`e2e/fake-backend/`), so they need no Supabase project or provider credentials. The journeys are research without registration through all eight stages, opportunity and specification with both exports (including a denied export), registration and save with and without email confirmation, first paint and theme persistence, keyboard-only navigation, and a scan of the build output for server secrets. The suite records browser requests and fails if any goes to a host other than the web origin and the Supabase origin, or directly to an Edge Function. Run it with `pnpm test:e2e` after `pnpm exec playwright install chromium`. CI runs it after `pnpm check`.
+
 ## 4\. Domain and Business Logic Testing
 
 Domain logic must be testable without Next.js, Supabase, Gemini, or Tavily.
@@ -331,7 +333,9 @@ Property-based testing is applied only to two areas where broad input spaces mak
 
 Other areas (cache keys, URL normalization, configuration validation, score boundaries) use conventional unit tests.
 
-Do not add a property-based testing dependency until the first property test is written, and do not extend property-based testing to other areas without a concrete need.
+Do not extend property-based testing to other areas without a concrete need.
+
+Implementation: the two property tests are `supabase/functions/research/testing/evidence-integrity.property.test.ts` and `supabase/functions/research/domain/job-lifecycle.property.test.ts`, using `fast-check`, which is declared only in the root `package.json`. `scripts/check-secrets.test.ts` fails if any other manifest declares a property-based testing package.
 
 ## 13\. Test Data and Fixtures
 
@@ -387,7 +391,7 @@ The project should validate:
 
 Critical workflows must receive additional testing before release.
 
-Kiro Hooks automate validation steps during development (type checking, linting, tests, and Supabase drift checks, see `project-structure.md`).
+Kiro Hooks automate validation steps during development: `quality-on-save.json` runs `pnpm check:changed` after the agent saves a TypeScript file, and the Supabase drift guard hooks compare the hosted project with the repository (see `project-structure.md`). `pnpm check` runs type checking, linting, formatting, unit and contract tests, database tests, migration safety, the hook guard, the secret scan, and the schema drift check. `.github/workflows/ci.yml` runs `pnpm check` and `pnpm test:e2e` on pushes to `main` and on pull requests.
 
 Hooks must execute relevant checks without introducing unnecessary delays into every interaction.
 
@@ -403,6 +407,13 @@ Prefer:
 - Integration tests around infrastructure boundaries.
 - Shared fixtures only when genuinely reusable.
 - E2E tests in a dedicated location.
+
+Tooling in the implemented repository:
+
+- `pnpm test` runs Vitest (Node: contracts, web, scripts, and the Edge Function modules) and then `deno test` for Deno-native tests. `vitest.setup.mjs` removes provider and database credentials from the environment and blocks network access, so the default suite cannot call a provider.
+- `pnpm test:db` runs `supabase/tests/db/` against the local database. It refuses any target that is not local or isolated, and `DB_TESTS_REQUIRED=1` turns a skipped database test into a failure.
+- `pnpm test:providers:live` is the opt-in check against the real providers. It is excluded from `pnpm test` and `pnpm check`.
+- Every port implementation runs the same contract suite as its in-memory double (`testing/contracts/`).
 
 Do not create a separate test package for every application module.
 

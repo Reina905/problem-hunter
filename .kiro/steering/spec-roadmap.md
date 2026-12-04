@@ -1,6 +1,6 @@
 # Problem Hunter — Specification Roadmap
 
-The project will be developed through seven focused specifications. Each Spec represents a major product capability with clearly defined responsibilities and boundaries.
+The project is developed through six focused specifications, all implemented. Each Spec represents a major product capability with clearly defined responsibilities and boundaries. The code in the repository is the final version of each one.
 
 ## 01\. Foundation
 
@@ -118,35 +118,12 @@ The project will be developed through seven focused specifications. Each Spec re
 - Product Specification Generator.
 - Save and build actions: save (register or download the opportunity file) and "Create with Kiro" (ZIP download).
 - Kiro Spec Export: export an opportunity as `.kiro/specs/<slug>/` (requirements.md, design.md, tasks.md) with evidence references preserved.
-- Export functionality (visitors and registered users). This spec owns the export usage limits; Spec 07 verifies them.
+- Export functionality (visitors and registered users). This spec owns the export usage limits.
 - Edge Function routes `research-save`, `research-library`, `generate-specification`, and `export-kiro-spec`.
 - Optional authentication experience.
 - Personal Research Library (reads the `research-library` route).
 
 **Expected outcome:** A polished, intuitive application through which visitors and registered users can conduct research, explore results, inspect evidence, and generate product specifications.
-
-## 07\. Security and Hardening
-
-**Purpose:** Consolidate security, reliability, and operational safeguards across the entire platform.
-
-**Covers:**
-
-- Row Level Security (RLS).
-- Authentication and authorization.
-- Anonymous session protection.
-- Secure session ownership.
-- SSRF protection.
-- Prompt injection protection.
-- Input validation and sanitization.
-- API rate limiting and usage quotas.
-- Provider credential protection.
-- Job execution security.
-- Concurrency and idempotency verification.
-- Security testing.
-- Reliability testing.
-- Error handling and recovery verification.
-
-**Expected outcome:** A thoroughly tested and hardened platform with appropriate protections for users, research data, external integrations, and background processing.
 
 ## Execution Order
 
@@ -158,12 +135,11 @@ The project will be developed through seven focused specifications. Each Spec re
 | 04 | Research Pipeline | Workflow execution |
 | 05 | Evidence and Opportunities | Research intelligence |
 | 06 | Application | User experience |
-| 07 | Security and Hardening | Security and reliability |
 
 ## Important Architectural Principle
 
-Security, testing, validation, and reliability are not postponed until Spec 07. They must be incorporated into every specification from the beginning.
+Security, testing, validation, and reliability are part of every specification from the beginning. There is no separate hardening specification. Each spec ships its own authorization checks, input validation, failure handling, and tests, and `pnpm check` plus the CI workflow verify them together.
 
-Spec 07 provides the final cross-platform hardening and verification.
+Security work that is outside the six specs (a general request rate limiter, a Content-Security-Policy, owner-based RLS policies for direct client table access) is recorded as an accepted limitation in `security.md` section 18.
 
 The goal is to keep each Spec focused, independently understandable, and small enough for Kiro to implement without introducing unnecessary complexity.

@@ -85,6 +85,8 @@ Service role operations must be restricted to trusted backend execution environm
 
 RLS does not replace application-level authorization.
 
+Implementation: clients never query tables directly. RLS is enabled on every table in `public` with no policy for `anon` or `authenticated`, so direct access is denied. Edge Functions reach the tables with the service-role client, only after they verify the caller from a Supabase Auth token or an anonymous credential, and every query filters by the verified owner. The one client-facing policy is on `realtime.messages`, which lets a registered owner receive broadcasts on their own session topic. If a table is ever exposed to client queries, owner-based policies must be written and tested first. See section 18.
+
 ## 5\. Anonymous Session Security
 
 Anonymous research sessions require special protection.
@@ -256,6 +258,8 @@ Sensitive operations must not be accessible through unauthenticated administrati
 
 Cache administration endpoints (statistics and invalidation) are server-side only and must never be reachable by visitors or registered users.
 
+Implementation: request size limits, strict Zod bodies, controlled errors, research usage limits (active sessions per owner, scope budgets), and export limits are in place. A general per-IP rate limiter is not (section 18). Cache administration and the worker authenticate with shared secrets sent in `x-admin-secret` and `x-worker-secret` and compared in constant time.
+
 ## 12\. Job and Concurrency Security
 
 Research jobs must be protected against unauthorized or abusive execution.
@@ -382,7 +386,34 @@ When a security issue is identified:
 
 Security failures must not be silently ignored.
 
-## 18\. Final Security Principle
+## 18\. Implementation Status and Accepted Limitations
+
+The code in the repository is the final version of the security controls. There is no separate hardening phase, and each area below shipped with the spec that owns it.
+
+### Implemented
+
+- **Database access.** RLS is enabled on all 32 tables in `public` with no client policy. Edge Functions use the service-role client after verifying the caller. `SECURITY DEFINER` functions are limited to the service role, except `public.owns_progress_topic`, which the Realtime policy calls as the signed-in user. The platform function `public.rls_auto_enable()` has its `EXECUTE` revoked.
+- **Identity and ownership.** Registered users are verified from the Supabase Auth token. Visitors hold a 256-bit random credential stored only as a hash, delivered in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to `/api/ph`, and expiring with the anonymous session. No route reads an owner identifier from a body or URL. A foreign, missing, or unknown resource returns the same `404`.
+- **Web boundary.** The browser calls only the same-origin Credential_Proxy. It forwards allow-listed routes and query parameters, requires same-origin requests and JSON bodies, bounds body size, upstream time, and response size, and never exposes the credential to JavaScript. The web build is scanned for server secrets.
+- **SSRF.** The backend never fetches arbitrary URLs. Provider calls pass through one guarded HTTP client with a three-host HTTPS allow-list (Gemini, Tavily, World Bank), no redirects, timeouts, and response size caps. Discovered URLs are extracted by Tavily, not by the backend.
+- **Prompt injection.** Retrieved text is passed to the model as labeled untrusted data, sources are referred to by opaque handles, and outputs are validated with Zod. Quotes are verified against retrieved text, and invalid, duplicate, or unsupported items are discarded and counted. Prompts are versioned constants.
+- **Evidence integrity.** The database rejects cross-session links and refuses a `verified` claim without accessible supporting evidence. Status columns change only inside functions that set a transaction-local flag.
+- **Usage limits.** Active research sessions per owner (`ANONYMOUS_MAX_ACTIVE_SESSIONS`, `USER_MAX_ACTIVE_SESSIONS`), scope budgets reserved atomically per session, bounded retries, and per-owner export limits that answer `429` with `Retry-After`.
+- **Rendering and headers.** Source and AI text render as escaped text, source links accept only `http` and `https`, and the web app sends `X-Content-Type-Options`, `Referrer-Policy`, and `X-Frame-Options`.
+- **Logging.** Structured logs carry identifiers, counts, and kinds only. Tests assert that secrets and credentials never appear in logs, errors, or responses.
+
+### Accepted limitations
+
+These are known and outside the six specs. Do not describe them as implemented.
+
+- **No general request rate limiter.** There is no per-IP or per-client throttle on the Edge routes or the proxy. Repeated creation of new anonymous sessions is bounded only by provider budgets and the per-session limits.
+- **No Content-Security-Policy header.** The interface avoids inline event handlers and external hosts, and the SHA-256 of the one inline theme script is recorded in `README.md` so a policy can allow it by hash.
+- **No owner-based RLS policies for direct client queries**, because clients have no direct table access (section 4).
+- **Leaked password protection** is a Supabase Auth setting that needs a paid plan. It is reported as a warning by the security advisors until enabled.
+- **`pg_net` residual risk.** `net.http_request_queue` can be read by login-capable roles until a request is sent, so the `x-worker-secret` header read from Vault is visible there for a short window. Keep database access restricted and rotate `PIPELINE_WORKER_SECRET` if exposure is suspected.
+- **Automated verification only.** The security tests (authorization matrix, privileges, RLS, cross-session isolation, secret exposure, prompt injection, credential absence in the browser) run in `pnpm check` and CI. No independent penetration test is part of the repository.
+
+## 19\. Final Security Principle
 
 Problem Hunter must maintain security across its frontend, backend, database, AI agents, external integrations, and asynchronous execution workflows.
 

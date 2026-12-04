@@ -3,6 +3,8 @@
 **Executive Document and Technical Specification**
 Kiroween 2026 — Frankenstein Category
 
+> Status: implemented. This document describes the final version in the repository. Where an earlier plan differed from the code, the code is described here. Setup, local and hosted runs, credentials, and Kiro usage are in [`README.md`](../README.md). The deployment runbook is [`deployment.md`](deployment.md).
+
 **Slogan:**
 *Research the audience. Discover the pain. Understand the market. Build the solution.*
 
@@ -117,19 +119,22 @@ The goal is to use managed services and external APIs while avoiding unnecessary
 
 | Technology | Responsibility |
 |---|---|
-| Next.js | Web application. |
-| TypeScript | Primary programming language. |
+| TypeScript 6 | Primary programming language, strict mode. |
+| Next.js 16 and React 19 | Web application (App Router). |
 | Vercel | Application deployment. |
 | Supabase | Main backend. |
-| Supabase PostgreSQL | Database and persistent cache. |
-| Supabase Auth | Optional authentication. |
-| Supabase Edge Functions | API and orchestration. |
-| Supabase Queues | Job management. |
-| Supabase Realtime | Progress updates. |
-| Supabase Storage | Documents and exports. |
+| Supabase PostgreSQL 17 | Database and persistent cache. |
+| Supabase Auth | Optional email and password authentication. |
+| Supabase Edge Functions (Deno 2) | API routes and the Research Engine. |
+| Supabase Queues (pgmq), pg_cron, pg_net, Vault | Job queue, 5-second worker schedule, and the secrets the schedule reads. |
+| Supabase Realtime | Private progress broadcasts for registered users. |
+| Supabase Storage | Not used in this release. Exports are generated on demand. |
 | Tavily | Web search and extraction. |
 | Google Gemini | AI provider. |
-| Zod | JSON contract validation. |
+| World Bank Open Data | Official economic indicators (keyless). |
+| Zod 4 | JSON contract validation and shared contracts. |
+| pnpm 10 | Monorepo package manager. |
+| Vitest, Deno test, Playwright, fast-check | Tests. |
 
 ### 3.2 General Architecture
 
@@ -178,7 +183,39 @@ The goal is to use managed services and external APIs while avoiding unnecessary
        RESEARCH DASHBOARD
 ```
 
-Edge Functions will coordinate research through small, controlled jobs. A complete research process will not run inside a single HTTP request. Each stage will save its results and status in PostgreSQL before proceeding.
+Edge Functions coordinate research through small, controlled jobs. A complete research process never runs inside a single HTTP request. Each stage saves its results and status in PostgreSQL before the next one starts.
+
+### 3.3 Request Path
+
+```
+Browser
+  |  same-origin request
+  v
+Next.js Route Handler  /api/ph/<route>      (Credential_Proxy)
+  |  allow-listed route, query, headers, bounded JSON body
+  |  anonymous credential attached from an HttpOnly cookie
+  v
+Supabase Edge Function  /functions/v1/<route>
+  |  verifies the Auth token or the anonymous credential, then the session owner
+  v
+PostgreSQL (service-role client, every query filtered by the verified owner)
+```
+
+The browser never calls an Edge Function directly and never holds the anonymous credential in JavaScript. Registered users also use supabase-js in the browser, only for Auth and private Realtime progress.
+
+### 3.4 Repository Structure
+
+```
+.kiro/           steering, specs, hooks
+apps/web/        Next.js application
+packages/contracts/   shared Zod schemas and inferred types
+supabase/        config.toml, migrations, functions, database tests
+e2e/             Playwright journeys with a fake backend
+scripts/         repository checks, deploy and deployment-check scripts
+doc/             this document and deployment.md
+```
+
+Inside `supabase/functions/`, the directory `research/` is the Research Engine module (domain, application, infra, testing) and `_shared/` holds route helpers. Neither is deployed. Every other directory is one Edge Function.
 
 ---
 
@@ -194,7 +231,7 @@ Interface:
 
 ```typescript
 interface LLMProvider {
-  generate(input: LLMRequest): Promise<LLMResponse>;
+  generate<T>(request: LLMRequest<T>): Promise<LLMResponse<T>>;
 }
 ```
 
@@ -216,7 +253,7 @@ Interface:
 
 ```typescript
 interface SearchProvider {
-  search(input: SearchRequest): Promise<SearchResult[]>;
+  search(request: SearchRequest): Promise<SearchResult[]>;
 }
 ```
 
@@ -235,7 +272,7 @@ Interface:
 
 ```typescript
 interface ExtractionProvider {
-  extract(url: string): Promise<ExtractedContent>;
+  extract(request: ExtractionRequest): Promise<ExtractedContent>;
 }
 ```
 
@@ -253,7 +290,7 @@ Interface:
 
 ```typescript
 interface EconomicDataProvider {
-  getIndicator(input: IndicatorRequest): Promise<IndicatorObservation[]>;
+  getIndicator(request: IndicatorRequest): Promise<IndicatorObservation[]>;
 }
 ```
 
@@ -384,17 +421,19 @@ The cache layer will use an independent interface:
 
 ```typescript
 interface CacheProvider {
-  get<T>(key: string): Promise<T | null>;
-
-  set<T>(
-    key: string,
-    value: T,
-    ttlSeconds: number
-  ): Promise<void>;
-
-  delete(key: string): Promise<void>;
+  get(kind: CacheKind, cacheKey: string): Promise<CacheEntry | null>;
+  set(kind: CacheKind, cacheKey: string, value: unknown, category: string,
+      ttlSeconds: number, provenance?: CacheProvenance): Promise<void>;
+  acquireLock(cacheKey: string, lockOwner: string, ttlSeconds: number): Promise<boolean>;
+  releaseLock(cacheKey: string, lockOwner: string): Promise<void>;
+  recordMetric(kind: CacheKind, event: CacheMetricEvent): Promise<void>;
+  invalidate(request: CacheInvalidation): Promise<CacheInvalidationCounts>;
+  getStats(): Promise<Record<CacheKind, CacheKindStats>>;
+  getDailyMetrics(from: Date, to: Date): Promise<readonly CacheDailyMetric[]>;
 }
 ```
+
+`CacheKind` is `search`, `extraction`, or `ai_analysis`. The interface also carries the lock and metric operations the Cache Manager needs, so the manager stays independent of PostgreSQL.
 
 The initial implementation will be `SupabaseCacheProvider`.
 
@@ -857,6 +896,8 @@ Workflow:
 6. The next stage is published.
 7. Progress is updated.
 
+Implementation: the queue is `research_stages` (pgmq). `pg_cron` calls the `research-worker` Edge Function every 5 seconds through `pg_net`, authenticated with `x-worker-secret`, whose value and the project URL are read from Vault by name. The worker claims each job atomically with a lease, runs the stage handler within a time budget, persists the result and a checkpoint, and publishes the next stage. Retries are bounded with exponential backoff. A recovery sweep repairs expired leases, stalled sessions, and orphaned jobs. Failures are classified as `provider_error`, `invalid_output`, `timeout`, `limit_exceeded`, `internal_error`, or `cancelled`.
+
 ### 13.5 Supabase Realtime
 
 It will allow the application to display research status to registered users through a private broadcast channel scoped to their own session. Anonymous visitors hold no Supabase Auth identity and therefore no Realtime channel. They read the same progress by polling `research-status` every 2 to 3 seconds.
@@ -877,6 +918,8 @@ Statuses:
 
 There is one status per research stage (Section 10). No stage may be omitted.
 
+The owner can stop a running research with `research-cancel`. A stopped session ends as Failed with the failure code `cancelled`, so the status list above stays unchanged, and the findings saved before the stop remain available.
+
 ---
 
 ## 14. Data Model
@@ -885,28 +928,45 @@ The initial database will use PostgreSQL.
 
 ### 14.1 Main Tables
 
+All 32 tables live in the `public` schema, have RLS enabled, and have no client policy.
+
 | Table | Purpose |
 |---|---|
 | research_sessions | Research sessions. |
-| anonymous_sessions | Temporary sessions. |
-| research_jobs | Jobs and statuses. |
-| sources | Original sources. |
-| evidence_records | Collected evidence. |
-| claims | Verifiable claims. |
+| anonymous_sessions | Temporary visitor sessions (credential stored as a hash). |
+| research_jobs | Jobs, states, leases, and attempts. |
+| research_progress | Per-session counters of queries, extractions, and analyses used. |
+| stage_checkpoints | Resumable state of each stage. |
+| agent_runs | Agent executions (agent, stage, model, prompt version, status). |
+| audience_profiles | Output of Audience Research. |
+| sources | Original sources of the session (the Shared Research Pool). |
+| evidence_records | Collected excerpts with content hash and class. |
+| claims | Verifiable claims and their audit status. |
+| claim_evidence | Supports or contradicts links between claims and evidence. |
 | pain_points | Discovered problems. |
-| pain_point_evidence | Relationship between problems and evidence. |
+| pain_point_evidence | Pain points to evidence. |
+| pain_point_claims | Pain points to claims. |
 | competitors | Identified competitors. |
-| market_analyses | Competitive analyses. |
+| competitor_pain_points | Competitor coverage of each pain point. |
+| competitor_claims | Competitors to claims. |
+| market_analyses | Competitive analyses and audience context. |
 | market_gaps | Underserved needs. |
-| business_opportunities | Business opportunities. |
-| opportunity_claims | Relationship between opportunities and claims. |
+| market_gap_claims | Market gaps to claims. |
+| business_opportunities | Business opportunities, including the persona. |
+| opportunity_claims | Opportunities to claims. |
+| opportunity_competitors | Opportunities to competitors. |
+| opportunity_market_gaps | Opportunities to market gaps. |
 | opportunity_scores | Multidimensional evaluations. |
 | opportunity_audits | Audit results. |
-| agent_runs | Agent executions. |
+| research_limitations | Recorded limits that reduced a stage (for example no independent sources). |
+| export_usage | Export counts per owner and period. |
 | search_cache | Search cache. |
 | extraction_cache | Extraction cache. |
 | ai_analysis_cache | AI analysis cache. |
 | cache_locks | Simultaneous request control. |
+| cache_metrics | Daily cache hits, misses, and stores. |
+
+Every evidence table and link table carries `research_session_id`. Composite foreign keys reject a link between rows of two sessions, and deleting a session cascades every dependent row.
 
 ### 14.2 Research Sessions
 
@@ -921,42 +981,41 @@ Main fields:
 - languages.
 - status.
 - is_saved.
+- failure_code and failed_at_status (only when the session failed or was stopped).
 - created_at.
 - updated_at.
 
-Anonymous research sessions will have secure temporary access mechanisms. The server will validate ownership before allowing queries or modifications.
+Anonymous research sessions have secure temporary access mechanisms. The server validates ownership before allowing queries or modifications.
 
 ### 14.3 Cache Tables
 
-**search_cache** — It will store search responses.
+**search_cache** stores search responses.
 
-Fields: id, cache_key, query, provider, response, created_at, expires_at, hit_count.
+Fields: id, cache_key, query, provider, response, category, source_type, created_at, updated_at, expires_at, hit_count.
 
-**extraction_cache** — It will store extracted content.
+**extraction_cache** stores extracted content.
 
-Fields: id, canonical_url, provider, extracted_content, content_hash, created_at, expires_at, hit_count.
+Fields: id, canonical_url, original_url, provider, extracted_content, content_hash, metadata, category, created_at, updated_at, expires_at, hit_count.
 
-**ai_analysis_cache** — It will store reusable analyses.
+**ai_analysis_cache** stores reusable analyses.
 
-Fields: id, cache_key, agent_type, model, prompt_version, result, created_at, expires_at, hit_count.
+Fields: id, cache_key, agent_type, model, prompt_version, output_schema_version, scope_id (the research session), result, created_at, updated_at, expires_at, hit_count.
 
-**cache_locks** — It will control simultaneous search and extraction operations.
+**cache_locks** controls simultaneous search and extraction operations.
 
-Fields: id, cache_key, lock_owner, created_at, expires_at.
+Fields: id, cache_key, lock_owner, created_at, updated_at, expires_at.
 
-Cache keys must have uniqueness constraints, and update operations must be concurrency-safe.
+Cache keys have uniqueness constraints, and update operations are concurrency-safe. The cache tables are reached only through `SECURITY DEFINER` functions called by the backend.
 
 ### 14.4 Security and RLS
 
-Row Level Security policies will be implemented.
-
-- Registered users will only be able to access their own research.
-- Anonymous sessions will not have general public access to results.
-- Server endpoints will validate temporary tokens.
-- Privileged keys will remain exclusively on the server.
-- Provider API keys will never be exposed to the frontend.
-- Internal cache tables will not have direct public access.
-- Cache operations will be executed through the backend.
+- RLS is enabled on every table, with no policy for `anon` or `authenticated`. Clients cannot read or write any table directly.
+- Edge Functions use the service-role client, only after they verify the caller from a Supabase Auth token or an anonymous credential, and every query filters by the verified owner.
+- The one client-facing policy is on `realtime.messages`: a registered owner may receive broadcasts on the topic of their own session, checked by `public.owns_progress_topic`.
+- Anonymous credentials are 256-bit random values stored only as hashes. Server endpoints validate them on every request.
+- Privileged keys remain exclusively on the server. Provider API keys are never exposed to the frontend.
+- Cache tables have no public access, and cache operations run through the backend.
+- Status columns of claims, sources, and audits change only inside functions that set a transaction-local guard flag. A claim can be `verified` only while it has supporting evidence from extracted content on an accessible source.
 
 ---
 
@@ -1045,7 +1104,7 @@ The application follows four steps. Visual quality is a product requirement: the
 Each opportunity offers two actions:
 
 - **Save.** Visitors choose between registering, to keep the research permanently in their library, or downloading the opportunity file without an account. Registering associates the existing research session with the account after ownership verification.
-- **Create with Kiro.** Downloads the Kiro Spec Export (Section 16.1) for that opportunity as a ZIP containing `requirements.md`, `design.md`, and `tasks.md`, with evidence references preserved. Opening the spec directly in Kiro is out of scope for this release.
+- **Create with Kiro.** Downloads the Kiro Spec Export (Section 16.1) for that opportunity as a ZIP containing `requirements.md`, `design.md`, and `tasks.md`, with evidence references preserved. Opening the spec directly in Kiro is out of scope for this release, because Kiro documents no link that opens a spec directly. The opportunity page shows the steps instead: unzip inside a project folder, open the folder in Kiro (`kiro .`), and open the Specs panel.
 
 ---
 
@@ -1109,37 +1168,42 @@ Rules:
 
 ## 17. Security and Reliability
 
-The following measures will be implemented:
+All content retrieved from the Internet is treated as untrusted information and never as instructions for the agents. Extraction respects the access policies of each provider and website.
 
-- Input validation.
-- URL validation.
-- SSRF protections.
-- Prompt injection protection.
-- Request rate limits.
-- Research-level usage limits.
-- Secure API key management.
-- JSON response validation.
-- Research access control.
-- Anonymous session expiration.
-- Personal data protection.
-- URL and citation verification.
-- Duplicate detection.
-- Job concurrency control.
-- Cache operation protection.
+**Implemented**
 
-All content retrieved from the Internet will be treated as untrusted information and never as instructions for the agents. Extraction will respect the access policies of each provider and website.
+- Strict Zod validation of every request body, query, environment variable, provider response, and AI output, with size limits.
+- Server-side ownership checks on every route. A foreign, missing, or unknown resource returns the same `404`.
+- Anonymous sessions with 256-bit credentials stored as hashes, delivered in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, and expiring after `ANONYMOUS_SESSION_TTL_SECONDS`.
+- A same-origin Credential_Proxy with a route allow-list, bounded bodies, upstream timeouts, and response caps.
+- SSRF protection by construction: the backend fetches no arbitrary URL. All provider calls use one HTTPS client with a three-host allow-list, no redirects, timeouts, and size caps. Extraction of discovered URLs is delegated to Tavily.
+- Prompt injection protection: retrieved text is passed as labeled untrusted data, sources are referred to by opaque handles, outputs are validated, quotes are verified against retrieved text, and invalid or unsupported items are discarded and counted.
+- URL and citation verification and duplicate source detection in the Evidence Auditor.
+- Research usage limits: scope budgets reserved atomically per session, active sessions per owner, and per-owner export limits with `429` and `Retry-After`.
+- Job concurrency control: leases, bounded retries, idempotent stages, and a recovery sweep.
+- Cache operation protection: administration only through server-side routes behind a shared secret, expiring locks, and no failed or incomplete responses stored as valid.
+- Secrets only on the server. A scan of tracked files and of the web build output fails on known key patterns.
+- Security headers `X-Content-Type-Options`, `Referrer-Policy`, and `X-Frame-Options` on the web app.
+
+**Not included in this release** (see `.kiro/steering/security.md`, section 18)
+
+- A general per-IP request rate limiter on the Edge routes and the proxy.
+- A Content-Security-Policy header. The SHA-256 of the one inline theme script is recorded in `README.md` so a policy can allow it.
+- Owner-based RLS policies for direct client queries, because clients have no direct table access.
+- Leaked password protection, a Supabase Auth setting that needs a paid plan.
 
 ---
 
 ## 18. Main API
 
-Operations will be implemented through Supabase Edge Functions.
+Operations are implemented as Supabase Edge Functions under `/functions/v1/`. The web app reaches the 15 user-facing routes through its same-origin proxy at `/api/ph/<route>`. Every function sets `verify_jwt = false` and authenticates the request itself.
 
 **Research**
 
 - `POST /functions/v1/research-create`
-- `GET /functions/v1/research-status`
-- `GET /functions/v1/research-results`
+- `GET /functions/v1/research-status?id=<sessionId>`
+- `POST /functions/v1/research-cancel`
+- `GET /functions/v1/research-results?sessionId=<id>`
 - `POST /functions/v1/research-save`
 - `GET /functions/v1/research-library`
 
@@ -1167,34 +1231,37 @@ Operations will be implemented through Supabase Edge Functions.
 - `POST /functions/v1/generate-specification`
 - `POST /functions/v1/export-kiro-spec`
 
-**Cache Management**
+**Server-side only**
 
-- `GET /functions/v1/cache-stats`
-- `POST /functions/v1/cache-invalidate`
+- `POST /functions/v1/research-worker` (called by `pg_cron`, header `x-worker-secret`)
+- `GET /functions/v1/cache-stats` (header `x-admin-secret`)
+- `POST /functions/v1/cache-invalidate` (header `x-admin-secret`)
 
-Cache administration operations will be exclusively server-side. These names represent conceptual routes and may be adjusted during implementation. All endpoints must validate permissions, usage limits, and record ownership.
+**Operations**
 
-Route ownership by spec: Spec 4 owns `research-create`, `research-status`, the stage worker, `cache-stats` and `cache-invalidate`. Spec 5 owns `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence` and `opportunity-audit`. Spec 6 owns `research-save`, `research-library` (the list of a registered user's research sessions, required by the Personal Research Library), `generate-specification` and `export-kiro-spec`. Spec 7 verifies all of them.
+- `GET /functions/v1/health`
+
+The results routes take `sessionId` and, where relevant, `painPointId`, `opportunityId`, `claimId`, `limit`, and `cursor`. They return the data persisted so far for any session status, with `sessionStatus` and a `resultsComplete` flag that is true only for completed sessions. The export routes answer `409 RESEARCH_NOT_COMPLETE` until the session is completed. The tables of methods, inputs, and authorization are in `README.md`.
+
+Route ownership by spec: Spec 04 owns `research-create`, `research-status`, `research-cancel`, the stage worker, `cache-stats`, and `cache-invalidate`. Spec 05 owns `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, and `opportunity-audit`. Spec 06 owns `research-save`, `research-library`, `generate-specification`, and `export-kiro-spec`. Spec 01 owns `health`.
 
 ---
 
 ## 19. Kiro Integration
 
-Kiro will be a central tool throughout development.
+Kiro was the central tool throughout development. All of the following is in the repository under `.kiro/`, and `README.md` explains how to use it.
 
 ### 19.1 Specs
 
-Specifications will be organized into seven specs, executed in order:
+The work was organized into six specs, implemented in order. Each lives in `.kiro/specs/<name>/` with `requirements.md`, `design.md`, and `tasks.md`:
 
-1. Foundation: monorepo, Next.js, Supabase, database migrations, shared contracts.
-2. Research Core: research sessions, configuration, lifecycle and use cases.
-3. Provider Integration: LLM, search and extraction providers (Gemini, Tavily), source-type-restricted Tavily search covering Hacker News and GitHub Issues, and the one keyless public-data adapter (World Bank Open Data).
-4. Research Pipeline: jobs, queues, stage-based orchestration, Research Cache Layer (cache provider, TTL by category, invalidation, metrics), request deduplication, Shared Research Pool, progress publication, and the `research-create`, `research-status`, worker and cache administration routes.
-5. Evidence and Opportunities: the four agents, Evidence Registry, Claims System, market gaps, opportunity generation and evaluation, audit.
-6. Application: user interface, Product Specification Generator, Kiro Spec Export, exports, optional authentication, personal library.
-7. Security and Hardening: RLS verification, anonymous sessions, SSRF and prompt-injection protection, rate limits, security and reliability testing.
-
-Security, testing and validation are part of every spec. Spec 7 consolidates and verifies them.
+1. Foundation (`foundation`): monorepo, Next.js, Supabase, database migrations, shared contracts.
+2. Research Core (`research-core`): research sessions, configuration, lifecycle and use cases.
+3. Provider Integration (`provider-integration`): LLM, search and extraction providers (Gemini, Tavily), source-type-restricted Tavily search covering Hacker News and GitHub Issues, and the one keyless public-data adapter (World Bank Open Data).
+4. Research Pipeline (`research-pipeline`): jobs, queues, stage-based orchestration, Research Cache Layer (cache provider, TTL by category, invalidation, metrics), request deduplication, Shared Research Pool, progress publication, and the `research-create`, `research-status`, worker and cache administration routes.
+5. Evidence and Opportunities (`evidence-and-opportunities`): the four agents, Evidence Registry, Claims System, market gaps, opportunity generation and evaluation, audit.
+6. Application (`application`): user interface, Product Specification Generator, Kiro Spec Export, exports, optional authentication, personal library.
+Security, testing, and validation are part of every spec. There is no separate hardening spec. The controls that exist and the limitations that remain are listed in Section 17.
 
 ### 19.2 Steering
 
@@ -1211,7 +1278,7 @@ Steering files in `.kiro/steering/` cover:
 
 ### 19.3 Hooks
 
-They will be used for:
+They are used for:
 
 - TypeScript validation.
 - Linting.
@@ -1221,16 +1288,17 @@ They will be used for:
 
 Quality hook: `.kiro/hooks/quality-on-save.json` runs `node scripts/check-changed.ts` after the agent saves a TypeScript file. It runs eslint, prettier, `vitest related` and the owning project's type check on changed files only. It covers only edits made by the agent in Kiro. `pnpm check` and the GitHub Actions workflow (`.github/workflows/ci.yml`) are the full gate.
 
-Supabase drift guard: the hosted Supabase power can change the cloud project (schema, policies, Edge Functions, secrets) without leaving a file in the repo. Three hooks keep the repo as the source of truth:
+Supabase drift guard: the hosted Supabase power can change the cloud project (schema, policies, Edge Functions, secrets) without leaving a file in the repo. Four hooks keep the repo as the source of truth:
 
 - After a cloud-changing tool runs (`apply_migration`, `deploy_edge_function`, `execute_sql`, `create_edge_function_secret`, branch operations), the agent must confirm the matching file exists in `supabase/migrations/` or `supabase/functions/`, and create it if missing. Secrets are recorded by name only in `.env.example`.
 - Before `execute_sql` runs something that looks like DDL, the user is asked to confirm, because schema changes must go through a migration file.
-- At session start, the agent compares `list_migrations` and `list_edge_functions` with the repo and reports differences.
+- After a migration file or an Edge Function entry point is saved, the agent reports whether the hosted project has it.
+- At session start, the agent compares `list_migrations`, `list_edge_functions`, `list_tables`, and the security advisors with the repo and always ends with a one-line verdict. The hooks name the hosted project id (a public identifier), which a fork must change to its own.
 
 ### 19.4 Kiro Tooling
 
 - **Supabase power (hosted):** migrations, SQL inspection, type generation, Edge Function deployment, logs, and `get_advisors` for RLS and security checks. All schema changes must exist as files in `supabase/migrations/`.
-- **Property-based testing:** applied only to evidence relationship integrity and job state transitions. A property-based testing library is added when the first property test is written.
+- **Property-based testing:** applied only to evidence relationship integrity and job state transitions. The two property tests use `fast-check`, declared only in the root `package.json`.
 - **MCP, custom agents and Kiro Crew:** optional development aids, adopted only when a repeated task justifies them. They never become runtime dependencies.
 
 The `.kiro` directory will be preserved in the public repository.
@@ -1264,7 +1332,6 @@ This release includes only the features necessary to deliver the complete resear
 - Supabase Queues.
 - Supabase Realtime.
 - Supabase Auth.
-- Supabase Storage.
 
 **Providers**
 
@@ -1321,9 +1388,9 @@ This release includes only the features necessary to deliver the complete resear
 
 **Security**
 
-- RLS.
+- RLS enabled on every table, with access only through server-side routes that verify ownership.
 - Server-side validation.
-- Usage limits.
+- Usage limits (scope budgets, active sessions per owner, export limits).
 - API key protection.
 - Anonymous session expiration.
 
@@ -1351,66 +1418,20 @@ No adapters will be implemented unless they are necessary for the product to fun
 
 ---
 
-## 21. Development Plan
+## 21. Implementation Status
 
-### Day 1 — Foundation and Infrastructure
+All six specs are implemented, in this order. The repository holds the final version of each.
 
-- Create repository.
-- Configure Next.js.
-- Configure Vercel.
-- Configure Supabase.
-- Create initial database schema.
-- Implement optional authentication.
-- Configure Edge Functions.
-- Implement provider interfaces.
-- Integrate Tavily.
-- Integrate Gemini.
-- Implement Search Cache.
-- Implement Extraction Cache.
-- Implement Cache Manager.
-- Test search and extraction.
+| Spec | Delivered |
+|---|---|
+| 01 Foundation | pnpm monorepo, Next.js app, contracts package, Supabase structure, initial schema with RLS and no client policy, `health` function, toolchain, CI. |
+| 02 Research Core | Research session lifecycle and configuration validation, use cases, ports, in-memory doubles, contract suites. |
+| 03 Provider Integration | Gemini, Tavily search and extraction, and World Bank adapters, guarded HTTP client with a three-host allow-list, source catalog, normalization. |
+| 04 Research Pipeline | pgmq queue, `pg_cron` worker, leases, retries, recovery sweep, cache layer with deduplication and metrics, Shared Research Pool, progress through polling and private Realtime, `research-create`, `research-status`, `research-cancel`, `research-worker`, `cache-stats`, `cache-invalidate`. |
+| 05 Evidence and Opportunities | Four agents and eight stage handlers, Evidence Registry, claims, market gaps, opportunities, scores, audits, and the eight results routes. |
+| 06 Application | Web app (home, discover, progress, explorers, opportunity page, persona and preview, specification, library, authentication), Credential_Proxy, save, export limits, `research-save`, `research-library`, `generate-specification`, `export-kiro-spec`, Playwright journeys. |
 
-**Deliverable:** An application connected to external providers, with functional persistence and caching.
-
-### Day 2 — Research Engine and AI Agents
-
-- Implement Pain Hunter.
-- Implement Market Hunter.
-- Implement Opportunity Architect.
-- Implement Evidence Auditor.
-- Create JSON contracts.
-- Implement Zod validation.
-- Create Evidence Registry.
-- Create Claims System.
-- Implement Shared Research Pool.
-- Implement AI Analysis Cache.
-- Implement Request Deduplication.
-- Implement stage-based orchestration.
-- Save results in PostgreSQL.
-- Implement job management.
-
-**Deliverable:** A complete pipeline that transforms information retrieved from the Internet into evidence-backed opportunities while reusing information to reduce external API calls.
-
-### Day 3 — Dashboard and Demonstration
-
-- Complete Research Configuration.
-- Build progress dashboard.
-- Implement Pain Point Explorer.
-- Implement Market Intelligence.
-- Build Opportunity Explorer (cards, "See more" details, persona, mockup preview).
-- Build Home and Discover a Problem pages.
-- Display evidence.
-- Implement Product Specification Generator.
-- Implement exports.
-- Implement Kiro Spec Export.
-- Implement optional registration.
-- Test research saving.
-- Verify basic cache statistics through the server-side `cache-stats` route. The interface shows only the per-session count of sources reused from the cache.
-- Test invalidation and expiration.
-- Optimize usage limits.
-- Prepare demonstration.
-
-**Deliverable:** A functional, public, and demonstrable application.
+The cache statistics are read through the server-side `cache-stats` route. The interface shows only the per-session count of sources reused from the cache. Hosting is described in `doc/deployment.md` and `README.md`.
 
 ---
 
@@ -1492,7 +1513,7 @@ Problem Hunter will be designed so that any developer can install, modify, and a
 
 The implementation will use documented provider interfaces and centralized configurations.
 
-The repository will provide:
+The repository provides:
 
 - Source code.
 - Documented environment variables.
@@ -1502,9 +1523,10 @@ The repository will provide:
 - Initial Tavily and Gemini implementations.
 - Cache architecture.
 - JSON contracts.
-- Kiro specifications.
+- Kiro specifications, steering, and hooks.
+- A README with local and hosted setup, credential instructions, and Kiro usage.
 
-The priority will be to make the architecture understandable, reproducible, and maintainable.
+The priority is to make the architecture understandable, reproducible, and maintainable.
 
 ---
 

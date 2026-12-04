@@ -19,9 +19,7 @@ function listMarkdown(path: string): string[] {
 
 const read = (relativePath: string): string => readFileSync(join(ROOT, relativePath), "utf8");
 
-const scanned = ["doc", ".kiro/steering", "README.md", "CONTRIBUTING.md"].flatMap((p) =>
-  listMarkdown(join(ROOT, p)),
-);
+const scanned = ["doc", ".kiro/steering", "README.md"].flatMap((p) => listMarkdown(join(ROOT, p)));
 
 describe("provider documentation", () => {
   it("scans a non-empty set of documents", () => {
@@ -33,17 +31,17 @@ describe("provider documentation", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("CONTRIBUTING.md documents the provider layer, live tests, and host allow-list", () => {
-    const contributing = read("CONTRIBUTING.md");
-    expect(contributing).toContain("infra/providers/");
-    expect(contributing).toContain("test:providers:live");
-    expect(contributing).toMatch(/allow-list/i);
+  it("README.md documents the provider layer, live tests, and host allow-list", () => {
+    const readme = read("README.md");
+    expect(readme).toContain("infra/providers/");
+    expect(readme).toContain("test:providers:live");
+    expect(readme).toMatch(/allow-list/i);
     for (const host of [
       "generativelanguage.googleapis.com",
       "api.tavily.com",
       "api.worldbank.org",
     ]) {
-      expect(contributing).toContain(host);
+      expect(readme).toContain(host);
     }
   });
 

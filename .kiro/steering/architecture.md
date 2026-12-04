@@ -157,6 +157,10 @@ Initially, agents execute through a controlled and deterministic workflow.
 
 Job flow: a research session is created, a research job is registered and published to the queue, a scheduled function or controlled consumer processes the next stage, the result is saved, the next stage is published, and progress is updated. A complete research process never runs inside a single HTTP request.
 
+Implemented flow: `research-create` validates the configuration, creates the session (and an anonymous session for a visitor), registers the first job, and publishes it to the `research_stages` queue (pgmq). `pg_cron` calls `research-worker` every 5 seconds through `pg_net`. The worker claims each job atomically with a lease, runs the registered stage handler within `PIPELINE_WORKER_BUDGET_MS`, persists the result, publishes the next stage, and updates `research_progress`. Retries are bounded with exponential backoff, and a recovery sweep in the worker repairs expired leases, stalled sessions, and orphaned jobs. Failures carry a code: `provider_error`, `invalid_output`, `timeout`, `limit_exceeded`, `internal_error`, or `cancelled`.
+
+The owner can stop a running research through `research-cancel`. A stopped session ends as Failed with the failure code `cancelled`, so the status list stays unchanged, and the findings persisted before the stop remain available.
+
 Session statuses: Pending, one status for each of the eight research stages (Audience Research, Pain Discovery, Pain Validation, Market Research, Market Gap Analysis, Opportunity Generation, Opportunity Evaluation, Evidence Audit), Completed, and Failed. No stage may be omitted from status tracking or progress display.
 
 Research follows eight sequential stages: Audience Research, Pain Discovery, Pain Validation, Market Research, Market Gap Analysis, Opportunity Generation, Opportunity Evaluation, and Evidence Audit. A Shared Research Pool, scoped to each research session, holds collected sources so agents reuse them instead of rediscovering or re-extracting content. Cache entries may be reused across sessions, but complete AI analyses are not shared automatically between users.
@@ -251,6 +255,8 @@ Research conclusions must maintain traceability to their supporting information.
 
 Evidence must not be treated as interchangeable with cached provider responses.
 
+Implementation: sources, evidence records, and claims are scoped to the research session. Link tables (`claim_evidence`, `pain_point_evidence`, `pain_point_claims`, `competitor_pain_points`, `competitor_claims`, `market_gap_claims`, `opportunity_market_gaps`, `opportunity_competitors`, `opportunity_claims`) carry the session id and use composite foreign keys, so a link between rows of two sessions is rejected by the database. A claim can be `verified` only while it has supporting evidence whose excerpt came from extracted content and whose source was accessible, and a deferred constraint trigger enforces this at commit.
+
 Evidence Auditor claim statuses: Verified, Partially Supported, Unsupported, Contradicted, and Needs Review.
 
 Kiro Spec Export reads only persisted research results. Every exported requirement keeps references to the pain points, claims, and evidence that justify it. The export must not invent evidence.
@@ -274,6 +280,8 @@ Jobs must tolerate duplicate delivery and interrupted execution.
 
 A job must not be considered complete until its required results have been successfully persisted.
 
+Implementation: claims use a lease with an owner token, so a duplicate delivery of the same message cannot run a stage twice. Stage handlers save checkpoints (`stage_checkpoints`) so an interrupted stage resumes without repeating completed work. Budgets for queries, extractions, analyses, and sources are reserved atomically per session (`reserve_budget`), so concurrent jobs cannot exceed the scope limits.
+
 Duplicate execution must not create duplicate logical results.
 
 ## 8\. Frontend, Data Access and Shared Contracts
@@ -294,6 +302,8 @@ The web application is responsible for:
 - Authentication experience.
 
 The frontend communicates with backend capabilities through explicit API contracts.
+
+In the implementation, every data request from the browser goes through the Credential_Proxy, a same-origin Next.js Route Handler (`/api/ph/<route>`). It forwards only an allow-listed set of Edge Function routes and query parameters, attaches the anonymous credential from an `HttpOnly` cookie on the server, and bounds body size, time, and response size. The browser never holds the anonymous credential in JavaScript. For registered users the browser also talks to Supabase directly through supabase-js, only for Auth and private Realtime progress. The proxy is presentation-layer code and contains no business logic.
 
 The persona and the product preview mockup are rendered by the frontend from validated opportunity data. They must not require additional provider calls from the browser.
 

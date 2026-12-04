@@ -202,7 +202,7 @@ The application follows four steps. Visual quality is a product requirement: the
 
 1. **Home.** Explains the product and the problems it solves in an attractive, visual way. It must not show invented statistics, testimonials, or user counts.
 2. **Discover a Problem.** A form with Region, Audience, and Languages (required) and Industry (optional). The user never chooses a research scope or information sources: the system always uses the default scope and selects the sources. Submitting it starts the research without registration.
-3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, sources found, and sources reused from the cache. Registered users receive Supabase Realtime updates. Anonymous visitors have no Realtime channel and receive the same progress by polling `research-status` every 2 to 3 seconds.
+3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, sources found, and sources reused from the cache. Registered users receive Supabase Realtime updates. Anonymous visitors have no Realtime channel and receive the same progress by polling `research-status` every 2 to 3 seconds. The owner can stop a running research. The findings saved before the stop stay available, and the session ends as failed with the reason `cancelled`.
 4. **Results.** Each discovered pain point appears with its opportunity or opportunities (one pain point may have several). Each opportunity card shows a short description and a "See more" action that opens the full opportunity.
 
 ### Opportunity Presentation
@@ -233,7 +233,7 @@ Rules:
 Each opportunity offers two actions:
 
 - **Save.** Visitors choose between registering (to keep the research permanently in their library) or downloading the opportunity file without an account. Registering associates the existing research session with the account after ownership verification.
-- **Create with Kiro.** Downloads the Kiro Spec Export for that opportunity as a ZIP containing `requirements.md`, `design.md`, and `tasks.md` with evidence references preserved. Opening it directly in Kiro is out of scope for now.
+- **Create with Kiro.** Downloads the Kiro Spec Export for that opportunity as a ZIP containing `requirements.md`, `design.md`, and `tasks.md` with evidence references preserved. Opening it directly in Kiro is out of scope, because Kiro documents no link that opens a spec directly. The opportunity page shows the steps instead: unzip inside a project folder, open that folder in Kiro (`kiro .`), and open the Specs panel.
 
 ## 9\. Product Outcomes
 

@@ -176,6 +176,8 @@ Database access must follow the established persistence boundaries.
 
 Do not bypass Row Level Security or authorization requirements through privileged credentials.
 
+The service-role client is used only inside Edge Functions, after the handler has verified the caller and resolved the owner, and every query filters by that owner. Clients never receive it and never query tables directly. Browser code reaches the backend only through the same-origin Credential_Proxy, plus supabase-js for Auth and private Realtime.
+
 ## 10\. AI Agent Standards
 
 All specialized agents must follow consistent implementation rules.

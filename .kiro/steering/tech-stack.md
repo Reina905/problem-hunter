@@ -20,23 +20,26 @@ Do not introduce additional technologies without a concrete technical justificat
 
 | Technology | Responsibility |
 | --- | --- |
-| TypeScript | Primary programming language. |
-| Next.js | Web application framework. |
-| React | User interface. |
-| pnpm | Package manager and monorepo workspaces. |
+| TypeScript 6 | Primary programming language, strict mode. |
+| Next.js 16 | Web application framework (App Router). |
+| React 19 | User interface. |
+| lucide-react | The single icon source. No other UI, CSS, or animation library is used. |
+| pnpm 10 | Package manager and monorepo workspaces. |
 | Supabase | Managed backend platform. |
 | PostgreSQL | Primary relational database and persistent cache storage. |
 | Supabase Edge Functions | Backend entry points and controlled execution units. |
 | Deno | Runtime environment for Supabase Edge Functions. |
-| Supabase Queues | Asynchronous job management. |
+| Supabase Queues (pgmq), `pg_cron`, `pg_net`, Vault | Asynchronous job management, the 5-second worker schedule, and secret storage for the schedule. |
 | Supabase Realtime | Research progress updates. |
 | Supabase Auth | Optional user authentication. |
-| Supabase Storage | Documents and exported files. |
-| Zod | Runtime validation and shared contracts. |
+| Supabase Storage | Not used in this release. Exports are generated on demand and delivered as downloads. |
+| Zod 4 | Runtime validation and shared contracts. |
 | Tavily | Web search and content extraction. |
 | Public data APIs | World Bank Open Data, read through a lightweight HTTP adapter. Hacker News and GitHub Issues are reached through Tavily search restricted by source type, not through a separate adapter. |
 | Google Gemini | AI-powered research and analysis. |
 | Vercel | Web application deployment. |
+| Vitest, Deno test, Playwright, fast-check | Unit, contract, database, end-to-end, and property tests. |
+| ESLint, Prettier, GitHub Actions | Linting, formatting, and the CI quality gate. |
 
 ## 3\. Frontend
 
@@ -55,6 +58,8 @@ It will provide:
 
 Next.js must not duplicate the Research Engine or its orchestration responsibilities.
 
+The only server code in the web app is the Credential_Proxy (`app/api/ph/[route]/route.ts`), a thin same-origin forwarder to the Edge Functions. It holds the anonymous credential in an `HttpOnly` cookie and contains no research logic. The browser uses supabase-js only for Auth and private Realtime. The web app reads exactly two environment variables, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and the data requests go through the proxy.
+
 Research execution and external provider integrations belong to the Supabase backend.
 
 ### React
@@ -63,7 +68,7 @@ React will be used to implement reusable interface components and interactive ex
 
 UI components must remain focused on presentation and user interaction.
 
-The product requires a polished, visually distinctive interface (home page, progress experience, and opportunity presentation). Any UI, animation, or styling library must be justified under the dependency rules in section 13 and chosen during the Application spec.
+The product requires a polished, visually distinctive interface (home page, progress experience, and opportunity presentation). The implementation uses hand-written CSS with design tokens (`app/tokens.css`, a light and a dark theme), inline SVG and CSS illustrations, `lucide-react` icons, and DM Sans committed locally and loaded through `next/font/local`. It adds no UI kit, CSS framework, animation library, or smooth-scroll library. Any later UI, animation, or styling library must be justified under the dependency rules in section 13.
 
 ### TypeScript
 
@@ -153,7 +158,7 @@ Dependencies used by Edge Functions must be compatible with Deno and the Supabas
 
 ### Supabase Queues
 
-Supabase Queues will manage asynchronous research jobs.
+Supabase Queues (pgmq, queue `research_stages`) manage asynchronous research jobs. `pg_cron` calls the `research-worker` Edge Function every 5 seconds through `pg_net`, and the worker processes a bounded batch of stage messages per invocation. The schedule migration reads its two secrets (`project_url`, `pipeline_worker_secret`) from Vault by name.
 
 Jobs must support:
 
@@ -165,7 +170,7 @@ Jobs must support:
 
 ### Supabase Realtime
 
-Realtime will communicate relevant research status changes to the frontend, driving the research progress experience.
+Realtime communicates research status changes to registered owners through a private broadcast channel scoped to their own session, driving the research progress experience. Anonymous visitors hold no Supabase Auth identity, so they poll `research-status` every 2 to 3 seconds instead.
 
 Avoid sending unnecessary or excessively frequent updates.
 
@@ -179,9 +184,9 @@ Authentication will be required for permanent personal research storage and acco
 
 ### Supabase Storage
 
-Storage will be used for generated documents and exported files when persistent file storage is necessary.
+Storage is not used in this release. Generated documents and exported files are produced on demand and delivered as downloads, so no object is stored.
 
-Kiro Spec Export files are generated on demand and delivered as a downloadable ZIP without requiring permanent storage.
+Kiro Spec Export files are generated on demand and delivered as a downloadable ZIP, built by a small in-repository ZIP writer, without requiring permanent storage.
 
 Do not store files in Storage when a simple database record or temporary download is sufficient.
 
@@ -259,11 +264,11 @@ Do not assume that dependencies compatible with Next.js are automatically compat
 
 ### Vercel
 
-Vercel will host the Next.js application.
+Vercel hosts the Next.js application. The Vercel project uses `apps/web` as its Root Directory, keeps "Include source files outside of the Root Directory" enabled so the workspace package `packages/contracts` resolves, and receives only the two `NEXT_PUBLIC_*` variables.
 
 ### Supabase
 
-Supabase will host the managed backend services.
+Supabase hosts the managed backend services. Migrations are applied with `supabase db push`, functions with `supabase functions deploy`, and secrets with `supabase secrets set`. `doc/deployment.md` is the runbook.
 
 Frontend and backend deployments must be independently manageable.
 
@@ -281,7 +286,7 @@ The project will use appropriate tools for:
 - Database testing.
 - Security verification.
 
-Specific tools and versions will be selected during Foundation implementation.
+The selected tools are ESLint with typescript-eslint, Prettier, TypeScript, Vitest (Node tests), `deno test` and `deno check` (Edge Functions), Playwright (end-to-end), and fast-check (only the two property-test areas in `testing.md`). GitHub Actions runs the full gate.
 
 Prefer a small and consistent toolchain over multiple tools with overlapping responsibilities.
 
@@ -323,7 +328,9 @@ Environment-specific configuration must remain outside source code.
 
 Maintain an `.env.example` containing documented variable names and safe placeholders.
 
-Provider and cache configuration is centralized and environment-driven. Expected variables include `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `SEARCH_PROVIDER`, `SEARCH_API_KEY`, `CACHE_ENABLED`, `SEARCH_CACHE_TTL`, `EXTRACTION_CACHE_TTL`, `AI_CACHE_TTL`, `CACHE_REFRESH_ENABLED`, and `CACHE_MAX_ENTRIES`. Exact names are finalized during implementation. Provider keys are server-side only.
+Provider and cache configuration is centralized and environment-driven, and every variable is validated at startup by a Zod schema in `packages/contracts`. A failure names the variable and never prints its value. The final names are in `.env.example`, grouped as: providers (`LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, optional `LLM_THINKING_LEVEL`, `SEARCH_PROVIDER`, `SEARCH_API_KEY`, timeouts and size caps), cache (`CACHE_ENABLED`, `CACHE_REFRESH_ENABLED`, `CACHE_MAX_ENTRIES`, `SEARCH_CACHE_TTL`, `EXTRACTION_CACHE_TTL`, `AI_CACHE_TTL`, the `CACHE_TTL_*` categories, and the `CACHE_LOCK_*` settings), research (`ALLOWED_ORIGINS`, `ANONYMOUS_SESSION_TTL_SECONDS`, `SCOPE_STANDARD_*`, active session caps), pipeline (`STAGE_*`, `PIPELINE_WORKER_BUDGET_MS`, `WORKER_BATCH_SIZE`, recovery and progress settings, `PIPELINE_WORKER_SECRET`, `CACHE_ADMIN_SECRET`), evidence (`PAIN_POINTS_MAX` and related limits), and application (`EXPORT_LIMIT_*`, `EXPORT_MAX_BYTES`, `LIBRARY_PAGE_SIZE_MAX`). Provider keys and secrets are server-side only. `README.md` explains how to obtain each value and where to put it.
+
+Local Edge Functions read the repository-root `.env` through `supabase functions serve --env-file .env`. Hosted Edge Functions read Supabase secrets. The web app reads `apps/web/.env.local` locally and Vercel environment variables when deployed. The platform injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` into Edge Functions, so they are never set by hand.
 
 Never commit:
 
