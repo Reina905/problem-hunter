@@ -6,6 +6,7 @@
  */
 import type { Page } from "@playwright/test";
 import { expect, test, THEMES, type ThemeName } from "./support/theme.ts";
+import { chooseLanguages, fillRegion } from "./support/discover-form.ts";
 
 const BACKEND_ORIGIN = `http://127.0.0.1:${process.env.E2E_FAKE_BACKEND_PORT ?? "3101"}`;
 const THEME_KEY = "ph-theme";
@@ -186,9 +187,9 @@ test.describe("reduced motion", () => {
 
     // Discover form and progress view: the stage list shows states without moving parts.
     await page.getByRole("link", { name: "Discover a problem" }).first().click();
-    await page.getByLabel("Region").fill("Latin America");
+    await fillRegion(page, "Latin America");
     await page.getByLabel("Audience").fill("Freelance designers");
-    await page.getByRole("checkbox", { name: "English" }).check();
+    await chooseLanguages(page, ["English"]);
     await page.getByRole("button", { name: "Discover a problem" }).click();
     await expect(page).toHaveURL(/\/research\/[0-9a-f-]{36}$/);
     const stageList = page.getByRole("list", { name: "Research stages" });

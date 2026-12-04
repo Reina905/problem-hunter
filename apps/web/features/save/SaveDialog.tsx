@@ -30,7 +30,7 @@ export function SaveDialog({
   return (
     <Dialog open={open} onClose={onClose} title="Save this research">
       <button type="button" onClick={onCreateAccount}>
-        Create an account to keep this research
+        Sign in or create an account to save
       </button>
       <DownloadOpportunityFile
         api={api}

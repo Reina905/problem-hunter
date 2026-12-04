@@ -108,8 +108,8 @@ describe("AnonymousExpiryNotice", () => {
     const text = screen.getByLabelText("Research retention").textContent ?? "";
     expect(text).toContain("1 hour");
     expect(text).toContain("lost unless you save it");
-    expect(text).toContain("creating an account");
-    expect(text).toContain("downloading the opportunity file");
+    expect(text).toContain("create an account");
+    expect(text).toContain("download the opportunity file");
   });
 
   it("renders nothing for a saved session, a user hint, or no hint", () => {

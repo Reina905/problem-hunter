@@ -96,7 +96,11 @@ function Session({
         <AnonymousExpiryNotice
           hint={hint}
           isSaved={isSaved}
-          onRegister={() => openAuthModal("signup")}
+          onRegister={() => {
+            // Saves this research automatically once the visitor signs in or signs up.
+            hints.setPendingSave(sessionId);
+            openAuthModal("signup");
+          }}
         />
       )}
       {dashboardProgress !== null ? (

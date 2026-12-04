@@ -35,6 +35,12 @@ import { DiscoveryOutputSchema, type DiscoveryOutput } from "./schemas.ts";
 const STAGE = "pain_discovery" as const;
 /** `LLMRequestFieldsSchema` allows at most 50 Untrusted_Content parts per request. */
 const MAX_PARTS_PER_REQUEST = 50;
+/**
+ * Sources per analysis. One call over every source tends to return the one or two loudest
+ * problems; small batches make the model read each source closely, so quieter recurring
+ * problems surface too. Each batch costs one analysis from the stage allotment.
+ */
+const SOURCES_PER_BATCH = 5;
 /** Bounds of one persisted unit (`EvidenceList` and `ClaimList` of the Findings_Store). */
 const UNIT_LIST_MAX = 60;
 const LIST_MAX = 20;
@@ -328,7 +334,7 @@ function buildBatches(
     settings.llmMaxInputChars -
     DISCOVERY_SYSTEM_INSTRUCTION.length -
     header.reduce((sum, part) => sum + part.length, 0);
-  const maxSources = MAX_PARTS_PER_REQUEST - header.length;
+  const maxSources = Math.min(SOURCES_PER_BATCH, MAX_PARTS_PER_REQUEST - header.length);
   if (budget <= 0) return [];
 
   const entries = handleMap.handles.flatMap((handle) => {

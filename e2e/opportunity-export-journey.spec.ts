@@ -8,6 +8,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test, THEMES } from "./support/theme.ts";
 import { assertNoCredentials, captureConsole } from "./support/credential-scan.ts";
 import { startNetworkAudit } from "./support/network-audit.ts";
+import { chooseLanguages, fillRegion } from "./support/discover-form.ts";
 
 const WEB_ORIGIN = `http://127.0.0.1:${process.env.E2E_WEB_PORT ?? "3100"}`;
 const BACKEND_ORIGIN = `http://127.0.0.1:${process.env.E2E_FAKE_BACKEND_PORT ?? "3101"}`;
@@ -23,9 +24,9 @@ async function resetBackend(request: APIRequestContext): Promise<void> {
 /** Starts a research through the Discover form and waits for the results view. */
 async function completeResearch(page: Page): Promise<string> {
   await page.goto("/discover");
-  await page.getByLabel("Region").fill("Latin America");
+  await fillRegion(page, "Latin America");
   await page.getByLabel("Audience").fill("Freelance designers");
-  await page.getByRole("checkbox", { name: "English" }).check();
+  await chooseLanguages(page, ["English"]);
   await page.getByRole("button", { name: "Discover a problem" }).click();
   await expect(page).toHaveURL(/\/research\/[0-9a-f-]{36}$/);
   await expect(
@@ -119,7 +120,7 @@ for (const theme of THEMES) {
       const dialog = page.getByRole("dialog", { name: "Save this research" });
       await expect(dialog).toBeVisible();
       await expect(
-        dialog.getByRole("button", { name: "Create an account to keep this research" }),
+        dialog.getByRole("button", { name: "Sign in or create an account to save" }),
       ).toBeVisible();
 
       const downloadPromise = page.waitForEvent("download");

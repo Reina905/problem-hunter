@@ -47,7 +47,11 @@ export function SessionGate({ sessionId, api, hints, children }: SessionGateProp
     <AnonymousExpiryNotice
       hint={hints.get(sessionId)}
       isSaved={session.isSaved}
-      onRegister={() => openAuthModal("signup")}
+      onRegister={() => {
+        // Saves this research automatically once the visitor signs in or signs up.
+        hints.setPendingSave(sessionId);
+        openAuthModal("signup");
+      }}
     />
   );
   if (isActiveStatus(session.status)) {

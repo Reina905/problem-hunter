@@ -92,6 +92,8 @@ export interface AuthProviderProps {
   readonly hints?: HintStore;
 }
 
+const RESET_PASSWORD_PATH = "/reset-password";
+
 /** Completes the Pending_Save with the shared save flow (Requirement 22.8, DD26). */
 async function completePendingSave(api: ApiClient, hints: HintStore): Promise<void> {
   const pending = hints.getPendingSave();
@@ -156,6 +158,14 @@ export function AuthProvider({ children, supabase, api, hints }: AuthProviderPro
               saving.current = false;
             });
         }, 0);
+      } else if (event === "PASSWORD_RECOVERY") {
+        // The reset link signs the visitor in with a recovery session. When Supabase sent them
+        // to another page (its Site URL, for example), bring them to the form that sets the
+        // new password instead of leaving them on a page where nothing happens.
+        setStatus("signed_in");
+        if (window.location.pathname !== RESET_PASSWORD_PATH) {
+          window.location.assign(RESET_PASSWORD_PATH);
+        }
       } else if (event === "TOKEN_REFRESHED") {
         if (session !== null) {
           client.realtime.setAuth(session.access_token);
@@ -242,7 +252,7 @@ export function AuthProvider({ children, supabase, api, hints }: AuthProviderPro
       try {
         const { error } = await client.auth.resetPasswordForEmail(email, {
           // Constant same-origin path, like the sign-up redirect (Requirement 22.15).
-          redirectTo: `${window.location.origin}/reset-password`,
+          redirectTo: `${window.location.origin}${RESET_PASSWORD_PATH}`,
         });
         if (error !== null && classifyAuthError(error) === "network") {
           return { ok: false, category: "network" };

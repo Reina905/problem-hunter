@@ -8,13 +8,15 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./support/theme.ts";
 import { assertNoCredentials, captureConsole } from "./support/credential-scan.ts";
 import { startNetworkAudit } from "./support/network-audit.ts";
+import { chooseLanguages, fillRegion } from "./support/discover-form.ts";
 
 const WEB_ORIGIN = `http://127.0.0.1:${process.env.E2E_WEB_PORT ?? "3100"}`;
 const BACKEND_ORIGIN = `http://127.0.0.1:${process.env.E2E_FAKE_BACKEND_PORT ?? "3101"}`;
 const CREDENTIAL_PREFIX = "e2e-anon-credential-";
 const OPPORTUNITY_NAME = "Invoice reminders for freelance designers";
 const AUDIENCE = "Freelance designers";
-const PASSWORD = "correct-horse-battery";
+// Meets the sign-up rules: at least 8 characters, a letter, and a number.
+const PASSWORD = "Correct-Horse-Battery-9";
 const ANONYMOUS_COOKIE = "ph_anon";
 const PENDING_SAVE_KEY = "ph-pending-save";
 
@@ -40,9 +42,9 @@ async function createAccount(request: APIRequestContext, email: string): Promise
 
 async function completeResearch(page: Page): Promise<string> {
   await page.goto("/discover");
-  await page.getByLabel("Region").fill("Latin America");
+  await fillRegion(page, "Latin America");
   await page.getByLabel("Audience").fill(AUDIENCE);
-  await page.getByRole("checkbox", { name: "English" }).check();
+  await chooseLanguages(page, ["English"]);
   await page.getByRole("button", { name: "Discover a problem" }).click();
   await expect(page).toHaveURL(/\/research\/[0-9a-f-]{36}$/);
   await expect(
@@ -65,12 +67,12 @@ async function startRegistration(page: Page, email: string) {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Save this research" })
-    .getByRole("button", { name: "Create an account to keep this research" })
+    .getByRole("button", { name: "Sign in or create an account to save" })
     .click();
   const modal = page.getByRole("dialog", { name: "Create account" });
   await expect(modal).toBeVisible();
   await modal.getByLabel("Email").fill(email);
-  await modal.getByLabel("Password").fill(PASSWORD);
+  await modal.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await modal.getByRole("button", { name: "Create account", exact: true }).click();
   return modal;
 }
@@ -172,13 +174,13 @@ test.describe("registration and save journeys", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page
       .getByRole("dialog", { name: "Save this research" })
-      .getByRole("button", { name: "Create an account to keep this research" })
+      .getByRole("button", { name: "Sign in or create an account to save" })
       .click();
     const modal = page.getByRole("dialog", { name: "Create account" });
     await modal.getByRole("button", { name: "I already have an account" }).click();
     const signIn = page.getByRole("dialog", { name: "Sign in" });
     await signIn.getByLabel("Email").fill(email);
-    await signIn.getByLabel("Password").fill(PASSWORD);
+    await signIn.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(signIn).toBeHidden();
     await waitForPendingSaveDone(page);
@@ -193,10 +195,10 @@ test.describe("registration and save journeys", () => {
     await createAccount(request, email);
     const researchUrl = await completeResearch(page);
 
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Log in", exact: true }).click();
     const signIn = page.getByRole("dialog", { name: "Sign in" });
     await signIn.getByLabel("Email").fill(email);
-    await signIn.getByLabel("Password").fill(PASSWORD);
+    await signIn.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
@@ -218,13 +220,13 @@ test.describe("registration and save journeys", () => {
     const before = await anonymousCookie(page);
     expect(before).toBeDefined();
 
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Log in", exact: true }).click();
     const signIn = page.getByRole("dialog", { name: "Sign in" });
     await signIn.getByLabel("Email").fill(email);
-    await signIn.getByLabel("Password").fill(PASSWORD);
+    await signIn.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await signIn.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible();
 
     const after = await anonymousCookie(page);
     expect(after?.value).toBe(before?.value);

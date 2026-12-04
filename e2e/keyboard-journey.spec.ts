@@ -74,25 +74,25 @@ test.describe("keyboard-only journey", () => {
   test("navigation focus order follows the visual order", async ({ page }) => {
     await page.goto("/");
     // The authentication entry renders once the session status is known.
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
     const order: string[] = [];
-    for (let press = 0; press < 7; press += 1) {
+    for (let press = 0; press < 8; press += 1) {
       await page.keyboard.press("Tab");
       order.push(await focusedName(page));
     }
     expect(order[0]).toBe("Skip to main content");
     expect(order.slice(1, 4)).toEqual(["Problem Hunter", "Discover", "Library"]);
     expect(order[4]).toMatch(/theme/i);
-    expect(order[5]).toBe("Sign in");
-    expect(order[6]).toBe("Discover a problem");
+    expect(order.slice(5, 7)).toEqual(["Log in", "Sign up"]);
+    expect(order[7]).toBe("Discover a problem");
   });
 
   test("the authentication dialog traps focus, closes on Escape, and returns focus", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-    await tabTo(page, "Sign in");
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+    await tabTo(page, "Log in");
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Sign in" });
     await expect(dialog).toBeVisible();
@@ -100,7 +100,7 @@ test.describe("keyboard-only journey", () => {
 
     // Forward cycle stays inside the dialog and wraps from Close to Email.
     const forward: string[] = [];
-    for (let press = 0; press < 6; press += 1) {
+    for (let press = 0; press < 7; press += 1) {
       await page.keyboard.press("Tab");
       forward.push(await focusedName(page));
       const inside = await dialog.evaluate((node) => node.contains(document.activeElement));
@@ -108,21 +108,21 @@ test.describe("keyboard-only journey", () => {
     }
     expect(forward).toEqual([
       "Password",
+      "Show password",
+      "Forgot your password?",
       "Sign in",
       "Create an account instead",
       "Close",
       "Email",
-      "Password",
     ]);
 
     // Shift+Tab from the first control wraps to the last.
-    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     expect(await focusedName(page)).toBe("Close");
 
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    expect(await focusedName(page)).toBe("Sign in");
+    expect(await focusedName(page)).toBe("Log in");
   });
 
   test("the narrow-viewport menu opens by keyboard and Escape returns focus to the toggle", async ({
@@ -148,7 +148,7 @@ test.describe("keyboard-only journey", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
     await tabTo(page, "Discover a problem");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/discover$/);
@@ -163,14 +163,16 @@ test.describe("keyboard-only journey", () => {
     expect(await focusedName(page)).toBe("Region");
 
     await page.keyboard.type("Latin America");
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Tab");
     expect(await focusedName(page)).toBe("Audience");
     await page.keyboard.type("Freelance designers");
-    // Languages (a fieldset of checkboxes) come before the optional industry.
-    await tabTo(page, "English");
-    await page.keyboard.press("Space");
-    await tabTo(page, "Spanish");
-    await page.keyboard.press("Space");
+    // Languages (a multiselect combobox) come before the optional industry: open it with the
+    // arrow key, then Enter picks the highlighted first option.
+    await tabTo(page, "Choose one to five languages");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
     await tabTo(page, "Industry (optional)");
     await page.keyboard.type("Creative services");
     await tabTo(page, "Discover a problem");

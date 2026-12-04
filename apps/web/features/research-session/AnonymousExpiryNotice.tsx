@@ -3,6 +3,7 @@
 import type { OwnershipHint } from "../../lib/hint-store";
 import { remainingTimeText } from "../progress/progress-model.ts";
 import "./anonymous-expiry-notice.css";
+import { useAuth } from "../auth/AuthProvider";
 
 export interface AnonymousExpiryNoticeProps {
   /** The Ownership_Hint of the session; the notice shows only for an `anonymous` hint. */
@@ -25,17 +26,20 @@ export function AnonymousExpiryNotice({
   now,
   onRegister,
 }: AnonymousExpiryNoticeProps) {
-  if (isSaved || hint === null || hint.kind !== "anonymous") return null;
+  const { signedIn } = useAuth();
+  // Once signed in the notice has done its job: a pending save completes on sign-in, and the
+  // Save action stays available on every opportunity.
+  if (signedIn || isSaved || hint === null || hint.kind !== "anonymous") return null;
   const remaining = remainingTimeText(hint.anonymousExpiresAt, now ?? Date.now());
   return (
     <aside className="anonymous-expiry-notice" aria-label="Research retention">
       <p>
-        This research is kept for {remaining}. After that it is lost unless you save it. You can
-        keep it by creating an account, or by downloading the opportunity file.
+        This research is kept for {remaining}. After that it is lost unless you save it. Sign in or
+        create an account to keep it, or download the opportunity file.
       </p>
       {onRegister === undefined ? null : (
         <button type="button" onClick={onRegister}>
-          Create an account to keep this research
+          Sign in or create an account to save
         </button>
       )}
     </aside>

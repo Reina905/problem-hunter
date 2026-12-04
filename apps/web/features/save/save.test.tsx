@@ -58,7 +58,7 @@ describe("SaveAction", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Create an account to keep this research" }),
+      screen.getByRole("button", { name: "Sign in or create an account to save" }),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Download the opportunity file without an account" }),
@@ -69,9 +69,7 @@ describe("SaveAction", () => {
   it("create account: stores the Pending_Save and opens the Auth_Modal", () => {
     const { hints } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Create an account to keep this research" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Sign in or create an account to save" }));
     expect(hints.setPendingSave).toHaveBeenCalledWith(S);
     expect(auth.openAuthModal).toHaveBeenCalledWith("signup");
   });
