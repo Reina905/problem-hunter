@@ -9,7 +9,7 @@ import { InMemoryCheckpointStore } from "../../../testing/in-memory-checkpoint-s
 import { InMemoryEvidenceData } from "../../../testing/in-memory-evidence-data.ts";
 import { InMemoryFindingsStore } from "../../../testing/in-memory-findings-store.ts";
 import { InMemoryLLMProvider } from "../../../testing/in-memory-llm-provider.ts";
-import { makeOpportunityGenerationHandler } from "./opportunity-generation.ts";
+import { LOW_EVIDENCE_NOTE, makeOpportunityGenerationHandler } from "./opportunity-generation.ts";
 import { OPPORTUNITY_GENERATION_PROMPT_VERSION } from "./prompts.ts";
 
 const settings: AgentSettings = {
@@ -333,6 +333,28 @@ describe("opportunity generation handler", () => {
     expect(t.limitationCodes()).toContain("items_discarded:1");
   });
 
+  it("marks an opportunity with no market gap and no competitor as low evidence", async () => {
+    const t = await setup();
+    t.llm.script({
+      schemaVersion: 1,
+      insufficientEvidence: true,
+      opportunities: [
+        item("Reminder ledger", { reliesOn: { claims: [], competitors: [], gaps: [] } }),
+      ],
+    });
+    await expect(t.handler.execute(t.context)).resolves.toBe("completed");
+    const units = [...t.data.tables.opportunities.values()].map((row) => row.unit);
+    expect(units).toHaveLength(1);
+    expect(units[0]?.risksAndAssumptions[0]).toBe(LOW_EVIDENCE_NOTE);
+    expect(t.limitationCodes()).toContain("insufficient_evidence:1");
+  });
+  it("does not add the low-evidence note when a market gap backs the opportunity", async () => {
+    const t = await setup();
+    t.llm.script(output([item("Reminder ledger")]));
+    await t.handler.execute(t.context);
+    const units = [...t.data.tables.opportunities.values()].map((row) => row.unit);
+    expect(units[0]?.risksAndAssumptions).not.toContain(LOW_EVIDENCE_NOTE);
+  });
   it("completes with nothing persisted when the model returns no opportunities", async () => {
     const t = await setup();
     t.llm.script({ schemaVersion: 1, insufficientEvidence: true, opportunities: [] });

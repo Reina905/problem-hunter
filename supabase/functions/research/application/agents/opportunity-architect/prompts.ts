@@ -7,7 +7,7 @@ import {
  * It is built from no retrieved content, user input, or Research_Configuration value (Requirement 9.2).
  * Change the Prompt_Version whenever an instruction or its generation parameters change (Requirement 9.8).
  */
-export const OPPORTUNITY_GENERATION_PROMPT_VERSION = "opportunity-architect.generation@2";
+export const OPPORTUNITY_GENERATION_PROMPT_VERSION = "opportunity-architect.generation@3";
 export const OPPORTUNITY_EVALUATION_PROMPT_VERSION = "opportunity-architect.evaluation@2";
 export const OPPORTUNITY_ARCHITECT_AGENT_TYPE = "opportunity_architect";
 export const OPPORTUNITY_GENERATION_SYSTEM_INSTRUCTION = [
@@ -26,7 +26,7 @@ export const OPPORTUNITY_GENERATION_SYSTEM_INSTRUCTION = [
   "Do not infer willingness to pay from complaints. Do not read the number of posts as the number of customers.",
   "Write one persona for the target customers: a descriptive label, a summary, goals, frustrations, and current workarounds. Set its label to ai_synthesized. A persona is a synthesized profile, not a real person.",
   "Never put a quotation in the persona, and never quote any span of four or more words. Do not invent testimonials.",
-  "When the supplied material does not support an opportunity, return fewer opportunities and set insufficientEvidence to true.",
+  "Every pain point you receive is already validated, so return at least one opportunity for it. When no market gap or competitor is supplied, base the opportunity on the pain point and its claims alone, set insufficientEvidence to true, and state in risksAndAssumptions that no market gap or competitor was found. Write such an opportunity as a hypothesis to test, never as a documented fact.",
 ].join("\n");
 export const OPPORTUNITY_EVALUATION_SYSTEM_INSTRUCTION = [
   "You are the Opportunity Architect. You estimate how attractive each opportunity is along fixed dimensions.",

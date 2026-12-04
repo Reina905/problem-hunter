@@ -38,6 +38,12 @@ const PAIN_POINT_HANDLE = "P01";
 const MAX_PARTS = 50;
 const SHORT_DESCRIPTION_MAX = 300;
 const LIST_ITEM_MAX = 300;
+/**
+ * Added by the handler, not the model, so the reader always sees that an idea with no market gap
+ * and no competitor behind it is a hypothesis built from the problem alone.
+ */
+export const LOW_EVIDENCE_NOTE =
+  "Low evidence: no market gap or competitor was found for this problem. Treat this idea as a hypothesis to test.";
 
 type GenerationCheckpoint = Extract<StageCheckpoint, { stage: typeof STAGE }>;
 
@@ -323,7 +329,12 @@ function toUnits(
       goToMarketStrategy: item.goToMarketStrategy,
       initialReleaseScope: item.initialReleaseScope,
       preliminaryFeasibility: item.preliminaryFeasibility,
-      risksAndAssumptions: item.risksAndAssumptions.map((text) => clip(text, LIST_ITEM_MAX)),
+      risksAndAssumptions: [
+        ...(relied.marketGapIds.length === 0 && relied.competitorIds.length === 0
+          ? [LOW_EVIDENCE_NOTE]
+          : []),
+        ...item.risksAndAssumptions.map((text) => clip(text, LIST_ITEM_MAX)),
+      ],
       successMetrics: item.successMetrics.map((text) => clip(text, LIST_ITEM_MAX)),
       persona: persona.ok ? persona.persona : null,
       marketGapIds: relied.marketGapIds,

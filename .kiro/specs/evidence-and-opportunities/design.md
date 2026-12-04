@@ -868,7 +868,7 @@ Agent Output_Schemas are strict Zod objects with bounded strings and arrays and 
 | Pain validation | `pain-hunter.validation@2` | 1 |
 | Competitors | `market-hunter.competitors@2` | 1 |
 | Market gaps | `market-hunter.gaps@2` | 1 |
-| Opportunity generation | `opportunity-architect.generation@2` | 1 |
+| Opportunity generation | `opportunity-architect.generation@3` | 1 |
 | Opportunity evaluation | `opportunity-architect.evaluation@2` | 1 |
 | Evidence judgment | `evidence-auditor.judgment@2` | 1 |
 

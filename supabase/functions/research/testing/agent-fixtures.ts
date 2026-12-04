@@ -740,7 +740,7 @@ export const analysisFixtures = {
     schemaValidInvalid: ["fabricatedHandle"],
   },
   opportunityGeneration: {
-    promptVersion: "opportunity-architect.generation@2",
+    promptVersion: "opportunity-architect.generation@3",
     valid: generationValid,
     invalid: invalidSet(
       generationValid,
