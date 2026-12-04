@@ -30,7 +30,8 @@ const TRANSIENT_RETRY_BASE_DELAY_MS = 1000;
 const TRANSIENT_RETRY_MAX_DELAY_MS = 5000;
 
 /** The structural response schema for Gemini, or undefined when it cannot be derived. */
-export const toGeminiResponseSchema = toStructuralResponseSchema;
+export const toGeminiResponseSchema = (schema: Parameters<typeof toStructuralResponseSchema>[0]) =>
+  toStructuralResponseSchema(schema, { keepPatterns: true });
 /** Finish reasons that Requirement 9.5 maps to CONTENT_BLOCKED. */
 const BLOCKED_FINISH_REASONS: ReadonlySet<string> = new Set([
   "SAFETY",

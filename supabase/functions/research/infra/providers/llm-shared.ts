@@ -49,21 +49,32 @@ const UNSENT_SCHEMA_KEYWORDS = new Set([
   "default",
   "examples",
 ]);
-function stripSchemaLimits(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(stripSchemaLimits);
+function stripSchemaLimits(node: unknown, keepPatterns: boolean): unknown {
+  if (Array.isArray(node)) return node.map((item) => stripSchemaLimits(item, keepPatterns));
   if (node !== null && typeof node === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
-      if (!UNSENT_SCHEMA_KEYWORDS.has(key)) out[key] = stripSchemaLimits(value);
+      if (keepPatterns && key === "pattern") out[key] = value;
+      else if (!UNSENT_SCHEMA_KEYWORDS.has(key)) out[key] = stripSchemaLimits(value, keepPatterns);
     }
     return out;
   }
   return node;
 }
-/** The structural response schema, or undefined when it cannot be derived. */
-export function toStructuralResponseSchema(schema: z.ZodType): unknown {
+/**
+ * The structural response schema, or undefined when it cannot be derived. `keepPatterns` keeps
+ * the short `pattern` of identifier fields (source and pain point handles such as `P01`): without
+ * it a model answers with free text there and the whole output fails validation.
+ */
+export function toStructuralResponseSchema(
+  schema: z.ZodType,
+  options: { readonly keepPatterns?: boolean } = {},
+): unknown {
   try {
-    return stripSchemaLimits(z.toJSONSchema(schema, { unrepresentable: "any" }));
+    return stripSchemaLimits(
+      z.toJSONSchema(schema, { unrepresentable: "any" }),
+      options.keepPatterns === true,
+    );
   } catch {
     return undefined;
   }
