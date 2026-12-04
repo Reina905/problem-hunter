@@ -20,6 +20,7 @@ vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
 
 import { LIMITATION_MESSAGES } from "./limitation-messages";
 import { ResultsDashboard } from "./ResultsDashboard";
+import { INSUFFICIENT_EVIDENCE_EXPLANATION, NO_CANDIDATES_EXPLANATION } from "./results-model";
 
 const SESSION = "0b6f1c1e-3c1a-4f55-9a8e-6d2f4a1b9c77";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -224,6 +225,34 @@ describe("ResultsDashboard completed", () => {
       "/discover",
     );
     expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("explains an empty result before the counts, and says nothing usable was read when no problem was found", async () => {
+    renderDashboard(
+      vi
+        .fn()
+        .mockResolvedValue(respond(overview("completed", { painPoints: [], counts: emptyCounts }))),
+    );
+    const explanation = await screen.findByText(NO_CANDIDATES_EXPLANATION);
+    const counts = screen.getByRole("region", { name: "Counts" });
+    expect(
+      explanation.compareDocumentPosition(counts) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText(INSUFFICIENT_EVIDENCE_EXPLANATION)).toBeNull();
+  });
+
+  it("names the evidence bar when problems were found but none was confirmed", async () => {
+    renderDashboard(
+      vi
+        .fn()
+        .mockResolvedValue(
+          respond(
+            overview("completed", { painPoints: [], counts: { ...emptyCounts, painPoints: 2 } }),
+          ),
+        ),
+    );
+    await screen.findByText(INSUFFICIENT_EVIDENCE_EXPLANATION);
+    expect(screen.queryByText(NO_CANDIDATES_EXPLANATION)).toBeNull();
   });
 
   it("labels each pain point as a problem and its cards as numbered solution ideas", async () => {

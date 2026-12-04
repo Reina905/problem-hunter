@@ -36,7 +36,7 @@ import {
 } from "../shared/agent-runtime.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
 import { degradeAnalysis, onSearchFailure } from "../shared/degrade.ts";
-import { extractPages } from "../shared/extract-pages.ts";
+import { extractPages, isKnownUnextractable } from "../shared/extract-pages.ts";
 import { resolvePlan, withRegion, type ResolvedPlanEntry } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
 import { COMPETITORS_DESCRIPTOR, COMPETITORS_SYSTEM_INSTRUCTION } from "./prompts.ts";
@@ -319,6 +319,7 @@ async function processPainPoint(input: PainPointInput): Promise<PainPointResult>
   );
   const toRead = limited
     .filter((candidate) => candidate.extracted === null)
+    .filter((candidate) => !isKnownUnextractable(candidate.pool.originalUrl))
     .slice(0, Math.max(0, extractionQuota));
   const byUrl = new Map(toRead.map((candidate) => [candidate.pool.originalUrl, candidate]));
   const read = await extractPages({

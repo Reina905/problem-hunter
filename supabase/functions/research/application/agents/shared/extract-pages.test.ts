@@ -5,7 +5,7 @@ import type { StageServices } from "../../ports/stage-handler.ts";
 import { makeConcurrencyLimiter } from "../../concurrency-limiter.ts";
 import { FixedClock } from "../../../testing/fixed-clock.ts";
 import { createAgentRuntime, type AgentRuntime } from "./agent-runtime.ts";
-import { extractPages } from "./extract-pages.ts";
+import { extractPages, isKnownUnextractable } from "./extract-pages.ts";
 
 const SETTINGS = {
   agentTimeMarginMs: 1000,
@@ -203,5 +203,51 @@ describe("extractPages", () => {
       width: 3,
     });
     expect(result).toEqual({ stoppedByDeadline: false });
+  });
+  it("skips sites that are never extractable without spending the allotment", async () => {
+    const asked: string[] = [];
+    const rig = services((url) => {
+      asked.push(url);
+      return later(`text of ${url}`);
+    }, 3);
+    const runtime = runtimeWith(2);
+    const read: string[] = [];
+    await extractPages({
+      services: rig.services,
+      runtime,
+      urls: [
+        "https://www.reddit.com/r/freelance/comments/a/b",
+        "https://old.reddit.com/r/x/comments/c/d",
+        "https://stackoverflow.com/questions/1/q",
+        "https://www.trustpilot.com/review/example.com",
+        "https://www.quora.com/How-do-I-get-work",
+        "https://news.ycombinator.com/item?id=1",
+      ],
+      width: 3,
+      onRead: (url) => read.push(url),
+    });
+    expect(asked).toEqual([
+      "https://www.quora.com/How-do-I-get-work",
+      "https://news.ycombinator.com/item?id=1",
+    ]);
+    expect(read).toEqual(asked);
+    expect(runtime.used().extractions).toBe(2);
+    expect(runtime.limitations.count("allotment_exhausted")).toBe(0);
+  });
+});
+
+describe("isKnownUnextractable", () => {
+  it("matches the site and its subdomains only", () => {
+    expect(isKnownUnextractable("https://reddit.com/r/a")).toBe(true);
+    expect(isKnownUnextractable("https://www.reddit.com/r/a")).toBe(true);
+    expect(isKnownUnextractable("https://WWW.Reddit.com/r/a")).toBe(true);
+    expect(isKnownUnextractable("https://stackoverflow.com/q/1")).toBe(true);
+    expect(isKnownUnextractable("https://notreddit.com/r/a")).toBe(false);
+    expect(isKnownUnextractable("https://reddit.com.evil.io/r/a")).toBe(false);
+    expect(isKnownUnextractable("https://example.com/reddit.com")).toBe(false);
+    expect(isKnownUnextractable("https://news.ycombinator.com/item?id=1")).toBe(false);
+  });
+  it("leaves an unparsable URL to the extraction guard", () => {
+    expect(isKnownUnextractable("not a url")).toBe(false);
   });
 });

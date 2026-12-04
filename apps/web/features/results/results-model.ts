@@ -18,6 +18,17 @@ export const INSUFFICIENT_EVIDENCE_TITLE =
 export const INSUFFICIENT_EVIDENCE_EXPLANATION =
   "A problem is shown only when at least two independent sources describe it. Nothing met that bar, so nothing is shown rather than guessing. A broader audience or region may find more.";
 
+export const NO_CANDIDATES_EXPLANATION =
+  "None of the sources the research could read described a problem of this audience in enough detail to report it. Some community sites, such as Reddit, can be read only as short previews. A narrower audience or another region may find more.";
+
+/**
+ * Why the results page shows no problem. With no candidate at all the evidence bar was never
+ * the reason, so the page says that nothing usable was read instead.
+ */
+export function emptyResultsExplanation(counts: ResultsOverview["counts"]): string {
+  return counts.painPoints === 0 ? NO_CANDIDATES_EXPLANATION : INSUFFICIENT_EVIDENCE_EXPLANATION;
+}
+
 export const UNAVAILABLE_TITLE = "Research not found";
 export const UNAVAILABLE_EXPLANATION = "We could not find that, or you do not have access to it.";
 

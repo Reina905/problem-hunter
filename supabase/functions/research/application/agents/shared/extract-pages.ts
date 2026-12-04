@@ -23,17 +23,43 @@ export interface ExtractPagesResult {
 }
 
 /**
+ * Sites whose pages the extraction provider never returns. In the hosted data none of 193
+ * Reddit, 44 Trustpilot, or 19 Stack Overflow pages was ever extracted, yet each attempt
+ * spent one unit of the session's extraction budget. With community sources read first,
+ * a few Reddit links used the whole Pain Discovery allotment and no page was read at all.
+ * Their search snippets stay in the pool and are still analyzed; only extraction is skipped.
+ */
+const UNEXTRACTABLE_DOMAINS: readonly string[] = [
+  "reddit.com",
+  "stackoverflow.com",
+  "trustpilot.com",
+];
+
+/** True when the URL's host is, or is a subdomain of, a site that is never extractable. */
+export function isKnownUnextractable(url: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return UNEXTRACTABLE_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+/**
  * Reads pages in waves of `width`. Each wave reserves its extractions first (so the allotment
  * and the time guard are checked in reading order), then reads its pages at the same time.
  * Reading one page after another let six slow pages use the whole worker window before the
  * analysis could start, so the stage was re-queued again and again.
  *
+ * A page on a site that is never extractable is dropped before any extraction is reserved.
  * A page that cannot be read is skipped. A refused budget, or a provider outage on the last
  * attempt, ends the reading and the stage goes on with the pages it has (see `degrade.ts`).
  * Any other failure is rethrown after the wave settles, so the stage retries.
  */
 export async function extractPages(input: ExtractPagesInput): Promise<ExtractPagesResult> {
-  const { services, runtime, urls } = input;
+  const { services, runtime } = input;
+  const urls = input.urls.filter((url) => !isKnownUnextractable(url));
   const width = Math.max(1, Math.floor(input.width));
   let next = 0;
   while (next < urls.length) {

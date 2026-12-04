@@ -169,9 +169,9 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
       if (!resumed) {
         const pending = (await stageSources())
           .filter((source) => source.extractedContent === null)
-          // A search result that already carries the page text can be quoted as it is. Some
-          // community sites (Reddit, Stack Overflow) are never extractable, so spending the
-          // small extraction allotment on them leaves every other page unread.
+          // A search result that already carries the page text can be quoted as it is.
+          // `extractPages` drops sites that are never extractable (Reddit, Stack Overflow),
+          // so the small extraction allotment reaches pages that can be read.
           .filter((source) => snippetLength(snippets, source) < SNIPPET_HAS_PAGE_TEXT_CHARS)
           .sort(
             (a, b) =>

@@ -19,7 +19,6 @@ import { limitationMessage } from "./limitation-messages.ts";
 import {
   AUDIT_DISCLAIMER,
   EXPLORER_LINKS,
-  INSUFFICIENT_EVIDENCE_EXPLANATION,
   INSUFFICIENT_EVIDENCE_TITLE,
   UNAVAILABLE_EXPLANATION,
   UNAVAILABLE_TITLE,
@@ -27,6 +26,7 @@ import {
   configurationRows,
   confirmedPainPoints,
   countRows,
+  emptyResultsExplanation,
   explorerHref,
   hasPersistedFindings,
   independentSourcesText,
@@ -290,19 +290,19 @@ function Dashboard({
           </p>
         </section>
       )}
-      <Configuration overview={overview} />
-      <Counts overview={overview} confirmedCount={confirmed.length} />
-      {overview.audienceProfile === null ? null : <Audience profile={overview.audienceProfile} />}
+      {/* An empty result is explained first, so the counts below are read as a consequence. */}
       {empty ? (
         <ViewState
           state="empty"
           title={INSUFFICIENT_EVIDENCE_TITLE}
-          explanation={INSUFFICIENT_EVIDENCE_EXPLANATION}
+          explanation={emptyResultsExplanation(overview.counts)}
           next={START_NEW_RESEARCH}
         />
-      ) : (
-        <PainPoints sessionId={sessionId} entries={confirmed} preliminary={failed} />
-      )}
+      ) : null}
+      <Configuration overview={overview} />
+      <Counts overview={overview} confirmedCount={confirmed.length} />
+      {overview.audienceProfile === null ? null : <Audience profile={overview.audienceProfile} />}
+      {empty ? null : <PainPoints sessionId={sessionId} entries={confirmed} preliminary={failed} />}
       <Limitations limitations={overview.limitations} />
       <Navigation sessionId={sessionId} />
       <p className="results-audit-disclaimer">{AUDIT_DISCLAIMER}</p>
