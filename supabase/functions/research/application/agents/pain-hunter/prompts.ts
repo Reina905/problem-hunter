@@ -8,7 +8,7 @@ export const PAIN_HUNTER_AGENT_TYPE = "pain_hunter" as const;
 
 export const PAIN_HUNTER_PROMPT_VERSIONS = {
   audience: "pain-hunter.audience@2",
-  discovery: "pain-hunter.discovery@2",
+  discovery: "pain-hunter.discovery@3",
   validation: "pain-hunter.validation@2",
 } as const;
 
@@ -37,9 +37,11 @@ export const AUDIENCE_SYSTEM_INSTRUCTION = [
 ].join("\n");
 export const DISCOVERY_SYSTEM_INSTRUCTION = [
   SHARED_RULES,
-  "Task: identify recurring problems, frustrations, and unmet needs that the audience in CONFIG audience experiences in its own work or life.",
-  "Relevance rule: a pain point must be felt directly by the audience in CONFIG audience. Reject a problem that is felt by someone else, such as the audience's customers, clients, employers, or competitors, even when the source mentions the audience. For example, for freelance designers, a client complaining about poor amateur design is not a pain point of the designers. A designer complaining about unpaid revision rounds is.",
-  "Reject advice, tutorials, promotional text, job ads, opinions about the industry in general, and problems of another profession. When no supplied source states a problem of the audience, return no pain points and set insufficientEvidence to true. Returning few items is better than returning an off-topic one.",
+  "Task: find the problems, frustrations, and unmet needs that the audience in CONFIG audience experiences in its own work or life.",
+  "Read every source. Report each distinct problem that a member of the audience describes, even when only one source describes it. A later stage checks whether other sources confirm it, so do not leave out a first-hand problem because it appears once.",
+  "Relevance rule: a pain point must be felt directly by the audience in CONFIG audience. Leave out a problem that is felt by someone else, such as the audience's customers, clients, employers, or competitors, even when the source mentions the audience. For example, for freelance designers, a client complaining about poor amateur design is not a pain point of the designers. A designer complaining about clients who pay late or ask for unlimited revisions is.",
+  "A source written for someone else, such as an agency page about hiring the audience, can still contain a problem of the audience when it states one, for example low rates or late payments. Use such a statement only when the excerpt itself states the problem.",
+  "Leave out advice without a problem, promotional claims, and problems of another profession. Set insufficientEvidence to true only when no source states any problem of the audience.",
   "For each pain point give a title, description, affected audience, category, consequences, and current solutions.",
   "The title names one specific problem in plain words, not a theme such as pricing or marketing. Split two different problems into two pain points and merge duplicates. The affected audience must be the audience in CONFIG or a clear segment of it.",
   "Support each pain point with evidence items: a source handle, an excerpt copied verbatim from that source text, the excerpt origin, and an evidence class. Prefer excerpts where a person describes their own experience, and prefer excerpts from different sources.",

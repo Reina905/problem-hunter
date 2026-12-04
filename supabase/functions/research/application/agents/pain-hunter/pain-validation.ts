@@ -1,5 +1,5 @@
 import type { Level, SourceType } from "@problem-hunter/contracts";
-import { verifyExcerpt, verifyFactNumbers } from "../../../domain/evidence/excerpt-verifier.ts";
+import { locateExcerpt, verifyFactNumbers } from "../../../domain/evidence/excerpt-verifier.ts";
 import { observedFrequency, validationStatus } from "../../../domain/evidence/frequency.ts";
 import { countryCodeForRegion } from "../../../domain/evidence/region-country.ts";
 import {
@@ -450,9 +450,8 @@ function reviewOutput(
       ctx.runtime.discard();
       return;
     }
-    const verdict = verifyExcerpt({
+    const verdict = locateExcerpt({
       excerpt: item.excerpt,
-      origin: item.origin,
       extractedContent: source.extractedContent,
       snippets: ctx.snippetsFor(source.canonicalUrl),
       maxChars: ctx.maxExcerptChars,
@@ -474,7 +473,7 @@ function reviewOutput(
     evidence.push({
       sourceId: source.id,
       excerpt: verdict.span,
-      excerptOrigin: item.origin,
+      excerptOrigin: verdict.origin,
       // 13.10: a complaint is never commercial evidence.
       evidenceClass: item.class === "commercial" ? "direct" : item.class,
     });

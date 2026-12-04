@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { excerptHash, verifyExcerpt, verifyFactNumbers } from "./excerpt-verifier.ts";
+import {
+  excerptHash,
+  locateExcerpt,
+  verifyExcerpt,
+  verifyFactNumbers,
+} from "./excerpt-verifier.ts";
 
 const base = { extractedContent: null, snippets: [] as string[], maxChars: 100 };
 
@@ -201,6 +206,45 @@ describe("verifyFactNumbers fixed statements (Property 3)", () => {
 
   it("a statement with no numbers is true even with unrelated excerpts", () => {
     expect(verifyFactNumbers("Users dislike manual entry", ["costs $5"])).toBe(true);
+  });
+});
+
+describe("locateExcerpt", () => {
+  const snippet =
+    "It's a pain to always keep types updated.\n\nEach time I change my DB models, I need to change the type.";
+  const base = { extractedContent: null, snippets: [snippet], maxChars: 500 };
+
+  it("labels a quote found only in a snippet as search_snippet, whatever the model claimed", () => {
+    const verdict = locateExcerpt({
+      ...base,
+      excerpt: "It's a pain to always keep types updated. Each time I change my DB models",
+    });
+    expect(verdict).toMatchObject({ ok: true, origin: "search_snippet" });
+  });
+
+  it("prefers the extracted content when the quote is there", () => {
+    const verdict = locateExcerpt({
+      ...base,
+      extractedContent: `Intro. ${snippet}`,
+      excerpt: "keep types updated",
+    });
+    expect(verdict).toMatchObject({
+      ok: true,
+      origin: "extracted_content",
+      span: "keep types updated",
+    });
+  });
+
+  it("rejects a quote that appears in neither place, and an empty or too long one", () => {
+    expect(locateExcerpt({ ...base, excerpt: "types are always up to date" })).toEqual({
+      ok: false,
+      reason: "NOT_IN_SOURCE",
+    });
+    expect(locateExcerpt({ ...base, excerpt: "   " })).toEqual({ ok: false, reason: "EMPTY" });
+    expect(locateExcerpt({ ...base, maxChars: 5, excerpt: "keep types updated" })).toEqual({
+      ok: false,
+      reason: "TOO_LONG",
+    });
   });
 });
 

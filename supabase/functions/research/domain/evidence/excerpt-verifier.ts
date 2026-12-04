@@ -108,6 +108,31 @@ export function verifyExcerpt(input: VerifyExcerptInput): ExcerptVerdict {
   return { ok: true, span, excerptHash: excerptHash(span) };
 }
 
+export type LocatedExcerptVerdict =
+  | {
+      readonly ok: true;
+      readonly span: string;
+      readonly excerptHash: string;
+      readonly origin: ExcerptOrigin;
+    }
+  | { readonly ok: false; readonly reason: ExcerptRejection };
+
+/**
+ * Verifies an Excerpt wherever it really appears and reports that place as its origin:
+ * the extracted content first, then the search snippets. The origin a model claims is not
+ * trusted. A quote copied from a snippet is labeled `search_snippet` even when the model
+ * said `extracted_content`, so it is kept as evidence but can never make a claim
+ * `verified` (that still requires extracted content).
+ */
+export function locateExcerpt(input: Omit<VerifyExcerptInput, "origin">): LocatedExcerptVerdict {
+  const fromContent = verifyExcerpt({ ...input, origin: "extracted_content" });
+  if (fromContent.ok) return { ...fromContent, origin: "extracted_content" };
+  if (fromContent.reason === "EMPTY" || fromContent.reason === "TOO_LONG") return fromContent;
+  const fromSnippet = verifyExcerpt({ ...input, origin: "search_snippet" });
+  if (fromSnippet.ok) return { ...fromSnippet, origin: "search_snippet" };
+  return { ok: false, reason: "NOT_IN_SOURCE" };
+}
+
 /** SHA-256 hex of the whitespace-collapsed, trimmed text (design INT-2). */
 export function excerptHash(text: string): string {
   return sha256Hex(text.replace(/\s+/gu, " ").trim());

@@ -128,7 +128,7 @@ const calls: Readonly<Record<string, Call>> = {
   "runRecorder.recordRun": (c) =>
     new SupabaseAgentRunRecorder(c).recordRun(SESSION_ID, "pain_discovery", {
       model: "model-1",
-      promptVersion: "pain-hunter.discovery@2",
+      promptVersion: "pain-hunter.discovery@3",
     }),
   "resultsReader.overview": (c) => new SupabaseResultsReader(c).overview(SESSION_ID),
   "resultsReader.painPoints": (c) => new SupabaseResultsReader(c).painPoints(SESSION_ID),

@@ -177,6 +177,8 @@ function setup(settings: AgentSettings = SETTINGS) {
   };
 }
 
+const emptyDiscovery = () => ({ schemaVersion: 1, insufficientEvidence: true, painPoints: [] });
+
 /** The `discovery.valid` fixture with the excerpt origin the Output_Schema accepts. */
 function discoveryResponse(overrides: Record<string, unknown> = {}, handle = "S02") {
   const base = analysisFixtures.discovery.valid.painPoints[0];
@@ -256,7 +258,7 @@ describe("pain discovery handler", () => {
     expect(limitations(t.data)).toMatchObject({ items_discarded: 1 });
     expect(t.recorder.details(t.runId)).toEqual({
       model: "in-memory-model",
-      promptVersion: "pain-hunter.discovery@2",
+      promptVersion: "pain-hunter.discovery@3",
     });
     expect(t.checkpoints.isComplete(t.sessionId, "pain_discovery")).toBe(true);
     const stored = await t.checkpoints.load(t.sessionId, "pain_discovery");
@@ -370,6 +372,95 @@ describe("pain discovery handler", () => {
     await t.handler.execute(t.context);
 
     expect(t.data.tables.painPoints.size).toBe(1);
+  });
+
+  it("extracts community sources before web sources, even when the web result ranks higher", async () => {
+    const t = setup();
+    const [community] = searchResults.community;
+    const [web] = searchResults.web;
+    if (community === undefined || web === undefined) throw new Error("fixture missing");
+    t.search.setDefault([
+      { ...web, relevanceScore: 0.99 },
+      { ...community, relevanceScore: 0.1 },
+    ]);
+    t.llm.script(emptyDiscovery(), emptyDiscovery());
+    await t.handler.execute(t.context);
+    const urls = t.extraction.calls.map((call) => (call as { url: string }).url);
+    expect(urls[0]).toBe(community.url);
+    expect(urls.indexOf(community.url)).toBeLessThan(urls.indexOf(web.url));
+  });
+
+  it("spends no extraction on a search result that already carries the page text", async () => {
+    const t = setup();
+    const [community] = searchResults.community;
+    const [web] = searchResults.web;
+    if (community === undefined || web === undefined) throw new Error("fixture missing");
+    t.search
+      .enqueue([{ ...community, snippet: "I wait weeks to get paid. ".repeat(40) }, web])
+      .setDefault([]);
+    t.llm.script(emptyDiscovery(), emptyDiscovery());
+    await t.handler.execute(t.context);
+    const urls = t.extraction.calls.map((call) => (call as { url: string }).url);
+    expect(urls).toEqual([web.url]);
+  });
+
+  it("analyzes up to ten snippet-only sources per call, community sources first", async () => {
+    const t = setup();
+    t.context = {
+      ...t.context,
+      scopeLimits: { ...t.context.scopeLimits, maxExtractions: 0, maxSources: 120 },
+    };
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      ...(i < 6 ? searchResults.web[0] : searchResults.community[0])!,
+      url: `https://${i < 6 ? "blog" : "forum"}.example.com/t/${i}`,
+      snippet: `Snippet ${i}: ${i < 6 ? "hiring guide" : "I wait weeks to get paid"}.`,
+    }));
+    // Each query keeps at most 5 results, so the 12 sources arrive over three queries.
+    t.search
+      .enqueue(many.slice(0, 5))
+      .enqueue(many.slice(5, 10))
+      .enqueue(many.slice(10))
+      .setDefault([]);
+    t.llm.script(emptyDiscovery(), emptyDiscovery());
+    await t.handler.execute(t.context);
+    expect(t.llm.calls).toHaveLength(2);
+    const firstParts = t.llm.calls[0]?.request.untrustedContent.join("\n") ?? "";
+    for (let i = 6; i < 12; i += 1) expect(firstParts).toContain(`Snippet ${i}:`);
+  });
+
+  it("keeps a snippet quote the model mislabeled as extracted content, stored as search_snippet", async () => {
+    const t = setup();
+    t.context = {
+      ...t.context,
+      scopeLimits: { ...t.context.scopeLimits, maxExtractions: 0 },
+    };
+    const [community] = searchResults.community;
+    if (community === undefined) throw new Error("fixture missing");
+    const quote = "Basically, each time I change my DB models, I need to change the related type.";
+    t.search.enqueue([{ ...community, snippet: `It's a pain.\n\n${quote}` }]).setDefault([]);
+    t.llm.script(
+      discoveryResponse(
+        {
+          evidence: [
+            { handle: "S01", excerpt: quote, origin: "extracted_content", class: "direct" },
+          ],
+          claims: [
+            {
+              statement: "A developer updates types by hand after each model change.",
+              type: "fact",
+              evidenceRefs: [0],
+              assertsPattern: false,
+            },
+          ],
+        },
+        "S01",
+      ),
+    );
+    await t.handler.execute(t.context);
+    expect(t.data.tables.painPoints.size).toBe(1);
+    const evidence = [...t.data.tables.evidence.values()];
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]).toMatchObject({ excerpt: quote, excerptOrigin: "search_snippet" });
   });
 
   it("lets an invalid model response propagate and persists nothing", async () => {

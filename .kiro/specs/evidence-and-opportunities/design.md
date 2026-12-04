@@ -864,7 +864,7 @@ Agent Output_Schemas are strict Zod objects with bounded strings and arrays and 
 | Analysis | Prompt_Version | Output_Schema_Version |
 | --- | --- | --- |
 | Audience | `pain-hunter.audience@2` | 1 |
-| Pain discovery | `pain-hunter.discovery@2` | 1 |
+| Pain discovery | `pain-hunter.discovery@3` | 1 |
 | Pain validation | `pain-hunter.validation@2` | 1 |
 | Competitors | `market-hunter.competitors@2` | 1 |
 | Market gaps | `market-hunter.gaps@2` | 1 |

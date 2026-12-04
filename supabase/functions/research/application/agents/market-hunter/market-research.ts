@@ -1,8 +1,8 @@
-import type { EvidenceClass, ExcerptOrigin, SourceType } from "@problem-hunter/contracts";
+import type { EvidenceClass, SourceType } from "@problem-hunter/contracts";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
 import { countryCodeForRegion } from "../../../domain/evidence/region-country.ts";
 import { computeAllotments } from "../../../domain/evidence/stage-allotment.ts";
-import { verifyExcerpt, verifyFactNumbers } from "../../../domain/evidence/excerpt-verifier.ts";
+import { locateExcerpt, verifyFactNumbers } from "../../../domain/evidence/excerpt-verifier.ts";
 import { normalizeKey } from "../../../domain/evidence/text-normalize.ts";
 import type { AgentRunRecorder } from "../../ports/agent-run-recorder.ts";
 import type { CheckpointStore } from "../../ports/checkpoint-store.ts";
@@ -534,9 +534,8 @@ function verifyCompetitor(
   const mapped = item.evidence.map((entry): number | null => {
     const candidate = resolveHandle(handles, entry.handle);
     if (candidate === undefined) return null;
-    const verdict = verifyExcerpt({
+    const verdict = locateExcerpt({
       excerpt: entry.excerpt,
-      origin: entry.origin as ExcerptOrigin,
       extractedContent: candidate.extracted,
       snippets: [candidate.snippet],
       maxChars: settings.evidenceExcerptMaxChars,
@@ -548,7 +547,7 @@ function verifyCompetitor(
     evidence.push({
       sourceId: candidate.pool.id,
       excerpt: verdict.span,
-      excerptOrigin: entry.origin,
+      excerptOrigin: verdict.origin,
       evidenceClass: entry.class,
     });
     classes.push(entry.class);

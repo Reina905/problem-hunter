@@ -1,5 +1,5 @@
 import type { SourceType } from "@problem-hunter/contracts";
-import { verifyExcerpt, verifyFactNumbers } from "../../../domain/evidence/excerpt-verifier.ts";
+import { locateExcerpt, verifyFactNumbers } from "../../../domain/evidence/excerpt-verifier.ts";
 import { computeAllotments } from "../../../domain/evidence/stage-allotment.ts";
 import { normalizeKey, normalizeWhitespace } from "../../../domain/evidence/text-normalize.ts";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
@@ -41,6 +41,33 @@ const MAX_PARTS_PER_REQUEST = 50;
  * problems surface too. Each batch costs one analysis from the stage allotment.
  */
 const SOURCES_PER_BATCH = 5;
+/**
+ * Sources per analysis when only search snippets are available. A snippet is capped at 2000
+ * characters, so twice as many still keep the request small, and the stage allotment
+ * (normally 3 analyses) covers every snippet-only source instead of dropping the last ones.
+ */
+const SNIPPET_SOURCES_PER_BATCH = 10;
+/**
+ * Read order by Source_Type. People describe their own problems in communities, while general
+ * web results about an audience are often written for someone else (agencies, employers,
+ * vendors). Extraction and analysis reach the first-hand sources first.
+ */
+const SOURCE_TYPE_PRIORITY: Readonly<Record<SourceType, number>> = {
+  community: 0,
+  tech_community: 1,
+  developer_issues: 1,
+  reviews: 2,
+  web: 3,
+  official_statistics: 4,
+};
+const typePriority = (source: PoolSource): number => SOURCE_TYPE_PRIORITY[source.sourceType];
+/**
+ * Snippet length from which a search result is treated as carrying the page text. Tavily's
+ * own summary is a few hundred characters; page text pushes the snippet towards its cap.
+ */
+const SNIPPET_HAS_PAGE_TEXT_CHARS = 600;
+const snippetLength = (snippets: ReadonlyMap<string, readonly string[]>, source: PoolSource) =>
+  (snippets.get(source.canonicalUrl) ?? []).reduce((sum, text) => sum + text.length, 0);
 /** Bounds of one persisted unit (`EvidenceList` and `ClaimList` of the Findings_Store). */
 const UNIT_LIST_MAX = 60;
 const LIST_MAX = 20;
@@ -141,8 +168,13 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
       if (!resumed) {
         const pending = (await stageSources())
           .filter((source) => source.extractedContent === null)
+          // A search result that already carries the page text can be quoted as it is. Some
+          // community sites (Reddit, Stack Overflow) are never extractable, so spending the
+          // small extraction allotment on them leaves every other page unread.
+          .filter((source) => snippetLength(snippets, source) < SNIPPET_HAS_PAGE_TEXT_CHARS)
           .sort(
             (a, b) =>
+              typePriority(a) - typePriority(b) ||
               (relevance.get(b.canonicalUrl) ?? -1) - (relevance.get(a.canonicalUrl) ?? -1) ||
               compareText(a.canonicalUrl, b.canonicalUrl),
           );
@@ -334,21 +366,35 @@ function buildBatches(
     settings.llmMaxInputChars -
     DISCOVERY_SYSTEM_INSTRUCTION.length -
     header.reduce((sum, part) => sum + part.length, 0);
-  const maxSources = Math.min(SOURCES_PER_BATCH, MAX_PARTS_PER_REQUEST - header.length);
   if (budget <= 0) return [];
 
-  const entries = handleMap.handles.flatMap((handle) => {
-    const source = handleMap.sources.get(handle);
-    if (source === undefined) return [];
-    const extracted = source.extractedContent !== null && source.extractedContent !== "";
-    const text = extracted
-      ? (source.extractedContent as string)
-      : (snippets.get(source.canonicalUrl) ?? []).join("\n");
-    return text.trim() === "" ? [] : [{ handle, text, extracted }];
-  });
+  const entries = handleMap.handles
+    .flatMap((handle, index) => {
+      const source = handleMap.sources.get(handle);
+      if (source === undefined) return [];
+      const extracted = source.extractedContent !== null && source.extractedContent !== "";
+      // One line per part: retrieved text must never open a line of its own after its label.
+      // Excerpts are verified on whitespace-normalized text, so this loses nothing.
+      const text = (
+        extracted
+          ? (source.extractedContent as string)
+          : (snippets.get(source.canonicalUrl) ?? []).join(" ")
+      )
+        .replace(/\s+/g, " ")
+        .trim();
+      return text.trim() === ""
+        ? []
+        : [{ handle, text, extracted, priority: typePriority(source), index }];
+    })
+    // First-hand sources first, so a short analysis allotment is spent on them.
+    .sort((a, b) => a.priority - b.priority || a.index - b.index);
 
   const batches: Batch[] = [];
-  for (const group of [entries.filter((e) => e.extracted), entries.filter((e) => !e.extracted)]) {
+  for (const [group, perBatch] of [
+    [entries.filter((e) => e.extracted), SOURCES_PER_BATCH],
+    [entries.filter((e) => !e.extracted), SNIPPET_SOURCES_PER_BATCH],
+  ] as const) {
+    const maxSources = Math.min(perBatch, MAX_PARTS_PER_REQUEST - header.length);
     let handles = new Set<string>();
     let parts: string[] = [];
     let chars = 0;
@@ -429,9 +475,8 @@ function reviewPainPoint(
       ctx.runtime.discard();
       return;
     }
-    const verdict = verifyExcerpt({
+    const verdict = locateExcerpt({
       excerpt: evidence.excerpt,
-      origin: evidence.origin,
       extractedContent: source.extractedContent,
       snippets: ctx.snippetsFor(source.canonicalUrl),
       maxChars: ctx.maxExcerptChars,
@@ -443,7 +488,7 @@ function reviewPainPoint(
     const index = addEvidence(draft, {
       sourceId: source.id,
       excerpt: verdict.span,
-      excerptOrigin: evidence.origin,
+      excerptOrigin: verdict.origin,
       evidenceClass: evidence.class,
     });
     if (index < 0) ctx.runtime.discard();

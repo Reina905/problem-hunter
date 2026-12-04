@@ -589,7 +589,7 @@ export const analysisFixtures = {
     schemaValidInvalid: [],
   },
   discovery: {
-    promptVersion: "pain-hunter.discovery@2",
+    promptVersion: "pain-hunter.discovery@3",
     valid: discoveryValid,
     invalid: invalidSet(
       discoveryValid,
