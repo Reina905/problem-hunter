@@ -3,7 +3,7 @@ import { locateExcerpt, verifyFactNumbers } from "../../../domain/evidence/excer
 import { computeAllotments } from "../../../domain/evidence/stage-allotment.ts";
 import { normalizeKey, normalizeWhitespace } from "../../../domain/evidence/text-normalize.ts";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
-import { ProviderError } from "../../provider-error.ts";
+import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
 import type { AgentRunRecorder } from "../../ports/agent-run-recorder.ts";
 import type { CheckpointStore } from "../../ports/checkpoint-store.ts";
 import type { Clock } from "../../ports/clock.ts";
@@ -213,18 +213,31 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
           }
           break;
         }
-        const response = await services.analyze(
-          {
-            systemInstruction: DISCOVERY_SYSTEM_INSTRUCTION,
-            untrustedContent: [...batch.parts],
-            outputSchema: DiscoveryOutputSchema,
-          },
-          {
-            agentType: PAIN_HUNTER_AGENT_TYPE,
-            promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.discovery,
-            outputSchemaVersion: String(PAIN_HUNTER_OUTPUT_SCHEMA_VERSION),
-          },
-        );
+        let response;
+        try {
+          response = await services.analyze(
+            {
+              systemInstruction: DISCOVERY_SYSTEM_INSTRUCTION,
+              untrustedContent: [...batch.parts],
+              outputSchema: DiscoveryOutputSchema,
+            },
+            {
+              agentType: PAIN_HUNTER_AGENT_TYPE,
+              promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.discovery,
+              outputSchemaVersion: String(PAIN_HUNTER_OUTPUT_SCHEMA_VERSION),
+            },
+          );
+        } catch (error) {
+          // A malformed answer loses this batch only; the other batches still run.
+          if (!isMalformedModelOutput(error)) throw error;
+          runtime.discard();
+          checkpoint = advanceCheckpoint(checkpoint, context.attempt, {
+            used: runtime.used(),
+            cursor: { batchIndex: batchIndex + 1 },
+          });
+          await deps.checkpoints.save(sessionId, checkpoint);
+          continue;
+        }
         await deps.runs.recordRun(sessionId, STAGE, {
           model: response.model,
           promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.discovery,

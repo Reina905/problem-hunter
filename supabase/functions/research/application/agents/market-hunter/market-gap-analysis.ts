@@ -31,6 +31,7 @@ import {
   loadCheckpoint,
   type AgentRuntime,
 } from "../shared/agent-runtime.ts";
+import { isMalformedModelOutput } from "../../provider-error.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
 import { resolvePlan, withRegion } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
@@ -266,20 +267,37 @@ async function analyzeAndPersist(input: AnalyzeInput): Promise<"done" | "stopped
     relevantCompetitors.map((competitor, index) => [handleFor("C", index), competitor] as const),
   );
 
-  const response = await services.analyze(
-    {
-      systemInstruction: MARKET_GAPS_SYSTEM_INSTRUCTION,
-      untrustedContent: buildUntrustedContent({
-        painPointHandles,
-        competitorHandles,
-        handles,
-        maxInputChars: settings.llmMaxInputChars,
-      }),
-      outputSchema: MarketGapsOutputSchema,
-      temperature: 0,
-    },
-    toAnalysisDescriptor(),
-  );
+  let response;
+  try {
+    response = await services.analyze(
+      {
+        systemInstruction: MARKET_GAPS_SYSTEM_INSTRUCTION,
+        untrustedContent: buildUntrustedContent({
+          painPointHandles,
+          competitorHandles,
+          handles,
+          maxInputChars: settings.llmMaxInputChars,
+        }),
+        outputSchema: MarketGapsOutputSchema,
+        temperature: 0,
+      },
+      toAnalysisDescriptor(),
+    );
+  } catch (error) {
+    // A malformed answer means no gap for these Pain_Points; the research continues. The
+    // checkpoint marks them done, so a resumed attempt does not ask again.
+    if (!isMalformedModelOutput(error)) throw error;
+    runtime.discard();
+    const base = input.getCheckpoint();
+    const next = advanceCheckpoint(base, attempt, {
+      used: runtime.used(),
+      doneKeys: pending.map((painPoint) => `pp:${painPoint.painPointId}`),
+      cursor: { painPointIndex: base.cursor.painPointIndex + pending.length },
+    });
+    input.setCheckpoint(next);
+    await ports.checkpoints.save(sessionId, next);
+    return "done";
+  }
   await ports.runs.recordRun(sessionId, STAGE, {
     model: response.model,
     promptVersion: MARKET_GAPS_DESCRIPTOR.promptVersion,

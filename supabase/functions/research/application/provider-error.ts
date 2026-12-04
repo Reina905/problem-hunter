@@ -88,3 +88,12 @@ export function providerErrorToFailureCode(code: ProviderErrorCode): FailureCode
   if (code === "INVALID_REQUEST" || code === "UNSAFE_URL") return "internal_error";
   return "provider_error";
 }
+
+/**
+ * True when the model answered, but its answer still broke the Output_Schema after the
+ * adapter's own repair attempt. Asking again does not help, so a stage that analyzes several
+ * independent units discards that one unit and continues instead of failing the research.
+ */
+export function isMalformedModelOutput(error: unknown): boolean {
+  return error instanceof ProviderError && error.code === "INVALID_OUTPUT";
+}

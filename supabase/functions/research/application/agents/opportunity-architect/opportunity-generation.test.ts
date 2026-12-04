@@ -287,7 +287,7 @@ describe("opportunity generation handler", () => {
       it(
         schemaValid
           ? "is discarded or sanitized by the handler checks"
-          : "is rejected as INVALID_OUTPUT and persists nothing",
+          : "is discarded as INVALID_OUTPUT, persists nothing, and completes",
         async () => {
           const t = await setup();
           t.llm.script(output);
@@ -301,11 +301,10 @@ describe("opportunity generation handler", () => {
               expect(t.limitationCodes()).toContain("items_discarded:1");
             }
           } else {
-            await expect(t.handler.execute(t.context)).rejects.toMatchObject({
-              code: "INVALID_OUTPUT",
-            });
+            await expect(t.handler.execute(t.context)).resolves.toBe("completed");
             expect(t.data.tables.opportunities.size).toBe(0);
-            expect(t.checkpoints.isComplete(t.sessionId, "opportunity_generation")).toBe(false);
+            expect(t.limitationCodes()).toContain("items_discarded:1");
+            expect(t.checkpoints.isComplete(t.sessionId, "opportunity_generation")).toBe(true);
           }
         },
       );

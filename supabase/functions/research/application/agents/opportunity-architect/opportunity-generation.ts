@@ -29,6 +29,7 @@ import {
 } from "./prompts.ts";
 import { OpportunityGenerationOutputSchema, type OpportunityItem } from "./schemas.ts";
 import { OpportunityUnitSchema } from "../../ports/findings-store.ts";
+import { isMalformedModelOutput } from "../../provider-error.ts";
 
 const STAGE = "opportunity_generation" as const;
 const PAIN_POINT_HANDLE = "P01";
@@ -218,17 +219,31 @@ export function makeOpportunityGenerationHandler(
           settings.opportunitiesPerPainPointMax,
           settings.llmMaxInputChars,
         );
-        const response = await context.services.analyze(
-          {
-            systemInstruction: OPPORTUNITY_GENERATION_SYSTEM_INSTRUCTION,
-            untrustedContent: [...parts],
-            outputSchema: OpportunityGenerationOutputSchema,
-          },
-          {
-            ...OPPORTUNITY_GENERATION_DESCRIPTOR,
-            outputSchemaVersion: String(OPPORTUNITY_GENERATION_DESCRIPTOR.outputSchemaVersion),
-          },
-        );
+        let response;
+        try {
+          response = await context.services.analyze(
+            {
+              systemInstruction: OPPORTUNITY_GENERATION_SYSTEM_INSTRUCTION,
+              untrustedContent: [...parts],
+              outputSchema: OpportunityGenerationOutputSchema,
+            },
+            {
+              ...OPPORTUNITY_GENERATION_DESCRIPTOR,
+              outputSchemaVersion: String(OPPORTUNITY_GENERATION_DESCRIPTOR.outputSchemaVersion),
+            },
+          );
+        } catch (error) {
+          // A malformed answer loses this Pain_Point's opportunities, not the whole research.
+          if (!isMalformedModelOutput(error)) throw error;
+          runtime.discard();
+          checkpoint = advanceCheckpoint(checkpoint, context.attempt, {
+            used: runtime.used(),
+            doneKeys: [doneKey],
+            cursor: { painPointIndex: index + 1 },
+          });
+          await ports.checkpoints.save(sessionId, checkpoint);
+          continue;
+        }
         await ports.recorder.recordRun(sessionId, STAGE, {
           model: response.model,
           promptVersion: OPPORTUNITY_GENERATION_PROMPT_VERSION,

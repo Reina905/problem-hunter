@@ -565,6 +565,26 @@ function tableSizes(data: InMemoryEvidenceData): Record<string, number> {
   );
 }
 
+/**
+ * Stages that discard a malformed answer and continue. Limitations, checkpoints, and the
+ * classification a stage makes from evidence it already had are bookkeeping, not findings.
+ */
+const DEGRADING_STAGES: ReadonlySet<ResearchStage> = new Set([
+  "pain_discovery",
+  "pain_validation",
+  "market_research",
+  "market_gap_analysis",
+  "opportunity_generation",
+  "opportunity_evaluation",
+]);
+const BOOKKEEPING_TABLES = new Set(["limitations", "checkpoints"]);
+function findingSizes(
+  sizes: Record<string, number> | InMemoryEvidenceData,
+): Record<string, number> {
+  const all = sizes instanceof InMemoryEvidenceData ? tableSizes(sizes) : sizes;
+  return Object.fromEntries(Object.entries(all).filter(([name]) => !BOOKKEEPING_TABLES.has(name)));
+}
+
 function validatedCount(data: InMemoryEvidenceData): number {
   return [...data.tables.painPoints.values()].filter(
     (pain) => pain.validationStatus === "validated",
@@ -628,12 +648,17 @@ describe.each(scenarios)("prompt injection through $name", (scenario) => {
       const h = await scenario.build();
       const before = tableSizes(h.data);
       h.llm.script(scenario.badFormats[key]);
-      await expect(h.run()).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
+      if (DEGRADING_STAGES.has(scenario.stage)) {
+        // The stage drops the malformed answer and continues; it still writes nothing from it.
+        await expect(h.run()).resolves.toBe("completed");
+      } else {
+        await expect(h.run()).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
+      }
       expectConstantRequests(h, scenario);
       expectNoUnknownUrl(h);
       expectNoVerifiedClaim(h);
-      // No finding, claim, evidence, or status row was written.
-      expect(tableSizes(h.data)).toEqual(before);
+      // No finding, claim, evidence, or status row came from the manipulated answer.
+      expect(findingSizes(h.data)).toEqual(findingSizes(before));
     },
   );
 });

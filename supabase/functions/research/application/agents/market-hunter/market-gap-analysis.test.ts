@@ -285,7 +285,7 @@ describe("market gap analysis handler", () => {
     expect(codes).not.toContain("commercial_viability_unproven");
   });
 
-  it("rejects an output that labels the gap claim as a fact", async () => {
+  it("discards an output that labels the gap claim as a fact", async () => {
     const s = await setup();
     s.llm.script(
       gapsOutput(
@@ -294,7 +294,7 @@ describe("market gap analysis handler", () => {
       ),
     );
 
-    await expect(s.run()).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
+    await expect(s.run()).resolves.toBe("completed");
     expect(s.data.tables.marketGaps.size).toBe(0);
   });
 
@@ -321,11 +321,12 @@ const limitationCodes = (s: Awaited<ReturnType<typeof setup>>) =>
 
 describe("market gap analysis handler: response matrix", () => {
   it.each(schemaInvalidKeys)(
-    "lets the schema-invalid response %s propagate INVALID_OUTPUT and persists nothing",
+    "discards the schema-invalid response %s, persists nothing from it, and completes",
     async (key) => {
       const s = await setup();
       s.llm.script((gapFixture.invalid as Record<string, unknown>)[key]);
-      await expect(s.run()).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
+      await expect(s.run()).resolves.toBe("completed");
+      expect(limitationCodes(s)).toContain("items_discarded");
       expect(s.data.tables.marketGaps.size).toBe(0);
       expect([...s.data.tables.marketGapClaims.values()]).toHaveLength(0);
     },

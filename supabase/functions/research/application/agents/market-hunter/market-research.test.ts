@@ -473,16 +473,20 @@ describe("market research handler: response matrix", () => {
   });
 
   it.each(schemaInvalidKeys)(
-    "lets the schema-invalid response %s propagate INVALID_OUTPUT and persists nothing",
+    "discards the schema-invalid response %s, persists nothing from it, and completes",
     async (key) => {
       const s = await setup({});
       scriptSearches(s.search);
       s.llm.script((marketFixture.invalid as Record<string, unknown>)[key]);
-      await expect(s.run()).rejects.toMatchObject({ code: "INVALID_OUTPUT" });
+      await expect(s.run()).resolves.toBe("completed");
+      expect([...s.data.tables.limitations.values()].map((l) => l.code)).toContain(
+        "items_discarded",
+      );
+      // The economic context still runs and stores its own claims; nothing comes from the answer.
       const t = s.data.tables;
       expect(t.competitors.size).toBe(0);
-      expect(t.claims.size).toBe(0);
-      expect(t.analyses.size).toBe(0);
+      expect(t.competitorClaims.size).toBe(0);
+      expect(t.competitorPainPoints.size).toBe(0);
     },
   );
 

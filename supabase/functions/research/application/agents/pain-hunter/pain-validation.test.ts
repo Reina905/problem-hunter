@@ -13,8 +13,6 @@ import { InMemorySearchProvider } from "../../../testing/in-memory-search-provid
 import type { ExtractedContent } from "../../ports/extraction-provider.ts";
 import type { PoolSource, ResearchPool } from "../../ports/research-pool.ts";
 import type { StageContext } from "../../ports/stage-handler.ts";
-import { BudgetExceededError } from "../../budget-enforcer.ts";
-import { ProviderError } from "../../provider-error.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import { makePainValidationHandler } from "./pain-validation.ts";
 
@@ -389,14 +387,14 @@ describe("pain validation handler", () => {
     expect(rows.map((row) => row.validationStatus)).not.toContain("candidate");
   });
 
-  it("lets an invalid model response propagate and leaves the Pain_Point a candidate", async () => {
+  it("discards an invalid model response and classifies the Pain_Point from its existing evidence", async () => {
     const t = await setup();
+    const claimsBefore = t.data.tables.claims.size;
     t.llm.script({ ...validationResponse(), intensity: 4 });
-
-    await expect(t.handler.execute(t.context)).rejects.toBeInstanceOf(ProviderError);
-
-    expect(painPointRows(t.data)[0]?.validationStatus).toBe("candidate");
-    expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(false);
+    await expect(t.handler.execute(t.context)).resolves.toBe("completed");
+    expect(painPointRows(t.data)[0]?.validationStatus).not.toBe("candidate");
+    expect(t.data.tables.claims.size).toBe(claimsBefore);
+    expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(true);
   });
 
   it("retries the stage when the model is unavailable and attempts remain", async () => {
@@ -463,21 +461,14 @@ describe("pain validation handler", () => {
       expect(t.cached.counters.counts(t.sessionId).analysesUsed).toBe(1);
     });
 
-    it.each(schemaRejected)(
-      "rejects the %s response and leaves the Pain_Point a candidate",
-      async (key) => {
-        const t = await setup();
-        t.llm.script(fixture.invalid[key]);
-
-        const outcome = t.handler.execute(t.context);
-
-        await expect(outcome).rejects.toBeInstanceOf(ProviderError);
-        await expect(outcome).rejects.not.toBeInstanceOf(BudgetExceededError);
-        expect(painPointRows(t.data)[0]?.validationStatus).toBe("candidate");
-        expect(t.data.tables.claims.size).toBe(0);
-        expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(false);
-      },
-    );
+    it.each(schemaRejected)("discards the %s response and adds nothing from it", async (key) => {
+      const t = await setup();
+      const claimsBefore = t.data.tables.claims.size;
+      t.llm.script(fixture.invalid[key]);
+      await expect(t.handler.execute(t.context)).resolves.toBe("completed");
+      expect(painPointRows(t.data)[0]?.validationStatus).not.toBe("candidate");
+      expect(t.data.tables.claims.size).toBe(claimsBefore);
+    });
 
     it("discards a non-verbatim Excerpt and keeps the Pain_Point weak and visible", async () => {
       const t = await setup();

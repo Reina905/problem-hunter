@@ -9,7 +9,7 @@ import {
 import { computeAllotments } from "../../../domain/evidence/stage-allotment.ts";
 import { normalizeKey, normalizeWhitespace } from "../../../domain/evidence/text-normalize.ts";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
-import { ProviderError } from "../../provider-error.ts";
+import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
 import type { AgentRunRecorder } from "../../ports/agent-run-recorder.ts";
 import type { CheckpointStore } from "../../ports/checkpoint-store.ts";
 import type { Clock } from "../../ports/clock.ts";
@@ -265,9 +265,15 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
               // Earlier attempts retry the whole stage. On the last one, an unavailable model
               // must not discard the stage: the candidate is classified from the evidence it
               // already has and the research records that the stage was cut short.
-              if (!runtime.isLastAttempt || !isTransientProviderFailure(error)) throw error;
-              runtime.limitations.add("stage_truncated");
-              truncated = true;
+              // A malformed answer is not retried: this candidate is classified from the
+              // evidence it already has, and the other candidates still run.
+              if (isMalformedModelOutput(error)) {
+                runtime.discard();
+              } else {
+                if (!runtime.isLastAttempt || !isTransientProviderFailure(error)) throw error;
+                runtime.limitations.add("stage_truncated");
+                truncated = true;
+              }
             }
             if (response !== undefined) {
               await deps.runs.recordRun(sessionId, STAGE, {

@@ -15,8 +15,6 @@ import { InMemoryFindingsStore } from "../../../testing/in-memory-findings-store
 import { InMemoryLLMProvider } from "../../../testing/in-memory-llm-provider.ts";
 import { InMemorySearchProvider } from "../../../testing/in-memory-search-provider.ts";
 import { FixedClock } from "../../../testing/fixed-clock.ts";
-import { BudgetExceededError } from "../../budget-enforcer.ts";
-import { ProviderError } from "../../provider-error.ts";
 import type { PoolSource, ResearchPool } from "../../ports/research-pool.ts";
 import type { StageContext } from "../../ports/stage-handler.ts";
 import type { AgentSettings } from "../agent-settings.ts";
@@ -463,14 +461,12 @@ describe("pain discovery handler", () => {
     expect(evidence[0]).toMatchObject({ excerpt: quote, excerptOrigin: "search_snippet" });
   });
 
-  it("lets an invalid model response propagate and persists nothing", async () => {
+  it("discards an invalid model response, persists nothing from it, and completes", async () => {
     const t = setup();
     t.llm.script(analysisFixtures.discovery.invalid.wrongType);
-
-    await expect(t.handler.execute(t.context)).rejects.toBeInstanceOf(ProviderError);
-
+    await expect(t.handler.execute(t.context)).resolves.toBe("completed");
     expect(t.data.tables.painPoints.size).toBe(0);
-    expect(t.checkpoints.isComplete(t.sessionId, "pain_discovery")).toBe(false);
+    expect(t.checkpoints.isComplete(t.sessionId, "pain_discovery")).toBe(true);
   });
 
   it("leaves one set of rows when the stage is delivered twice", async () => {
@@ -495,19 +491,14 @@ describe("pain discovery handler", () => {
     );
 
     it.each(schemaRejected)(
-      "rejects the %s response, persists nothing, and spends no budget",
+      "discards the %s response and persists nothing from it",
       async (key) => {
         const t = setup();
         t.llm.script(fixture.invalid[key]);
-
-        const outcome = t.handler.execute(t.context);
-
-        await expect(outcome).rejects.toBeInstanceOf(ProviderError);
-        await expect(outcome).rejects.not.toBeInstanceOf(BudgetExceededError);
+        await expect(t.handler.execute(t.context)).resolves.toBe("completed");
         expect(t.data.tables.painPoints.size).toBe(0);
         expect(t.data.tables.evidence.size).toBe(0);
         expect(t.data.tables.claims.size).toBe(0);
-        expect(t.checkpoints.isComplete(t.sessionId, "pain_discovery")).toBe(false);
       },
     );
 

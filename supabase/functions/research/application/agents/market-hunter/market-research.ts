@@ -24,7 +24,7 @@ import type {
   StageHandler,
   StageOutcome,
 } from "../../ports/stage-handler.ts";
-import { ProviderError } from "../../provider-error.ts";
+import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
   advanceCheckpoint,
@@ -347,15 +347,23 @@ async function processPainPoint(input: PainPointInput): Promise<PainPointResult>
     return decision.reason === "deadline" ? { status: "stopped" } : { status: "done" };
   }
   const handles = buildHandleMap(citable);
-  const response = await services.analyze(
-    {
-      systemInstruction: COMPETITORS_SYSTEM_INSTRUCTION,
-      untrustedContent: buildUntrustedContent(painPoint, handles, settings.llmMaxInputChars),
-      outputSchema: CompetitorsOutputSchema,
-      temperature: 0,
-    },
-    toAnalysisDescriptor(),
-  );
+  let response;
+  try {
+    response = await services.analyze(
+      {
+        systemInstruction: COMPETITORS_SYSTEM_INSTRUCTION,
+        untrustedContent: buildUntrustedContent(painPoint, handles, settings.llmMaxInputChars),
+        outputSchema: CompetitorsOutputSchema,
+        temperature: 0,
+      },
+      toAnalysisDescriptor(),
+    );
+  } catch (error) {
+    // One malformed answer loses this Pain_Point's competitors, not the whole research.
+    if (!isMalformedModelOutput(error)) throw error;
+    runtime.discard();
+    return { status: "done" };
+  }
   await ports.runs.recordRun(sessionId, STAGE, {
     model: response.model,
     promptVersion: COMPETITORS_DESCRIPTOR.promptVersion,

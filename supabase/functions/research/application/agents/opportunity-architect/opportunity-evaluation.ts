@@ -17,7 +17,7 @@ import {
   competitionScore,
   frequencyScore,
 } from "../../../domain/evidence/scores.ts";
-import { ProviderError } from "../../provider-error.ts";
+import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
   advanceCheckpoint,
@@ -205,8 +205,8 @@ function scoresFor(
 
 /** A malformed model answer never improves on retry. A transient failure is retried until the last attempt. */
 function isDegradableEvaluationFailure(error: unknown, isLastAttempt: boolean): boolean {
+  if (isMalformedModelOutput(error)) return true;
   if (!(error instanceof ProviderError)) return false;
-  if (error.code === "INVALID_OUTPUT") return true;
   return (
     isLastAttempt &&
     (error.code === "UNAVAILABLE" ||
