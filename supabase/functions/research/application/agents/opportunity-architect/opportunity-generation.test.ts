@@ -235,7 +235,7 @@ describe("opportunity generation handler", () => {
     expect(t.checkpoints.isComplete(t.sessionId, "opportunity_generation")).toBe(true);
   });
 
-  it("discards unknown handles, rejects a quoting persona, and enforces the per-pain-point cap", async () => {
+  it("drops unknown handles but keeps the idea, rejects a quoting persona, and enforces the per-pain-point cap", async () => {
     const t = await setup();
     t.llm.script(
       output([
@@ -251,10 +251,11 @@ describe("opportunity generation handler", () => {
     await t.handler.execute(t.context);
 
     const units = [...t.data.tables.opportunities.values()].map((row) => row.unit);
-    expect(units.map((unit) => unit.name)).toEqual(["Quoting persona", "Second valid"]);
-    expect(units[0]?.persona).toBeNull();
+    expect(units.map((unit) => unit.name)).toEqual(["Unknown claim", "Quoting persona"]);
+    expect(units[0]?.claimIds).toEqual([]);
+    expect(units[1]?.persona).toBeNull();
     expect(t.limitationCodes()).toEqual(
-      expect.arrayContaining(["items_discarded:2", "persona_rejected:1"]),
+      expect.arrayContaining(["items_discarded:3", "persona_rejected:1"]),
     );
   });
 
@@ -294,10 +295,13 @@ describe("opportunity generation handler", () => {
 
           if (schemaValid) {
             await expect(t.handler.execute(t.context)).resolves.toBe("completed");
-            // A fabricated handle persists nothing; the other cases persist at most one.
+            // Each case persists at most one opportunity.
             expect(t.data.tables.opportunities.size).toBeLessThanOrEqual(1);
             if (name === "unknownReliesOnHandle") {
-              expect(t.data.tables.opportunities.size).toBe(0);
+              // The stray citation is dropped; the idea is kept without it.
+              const units = [...t.data.tables.opportunities.values()].map((row) => row.unit);
+              expect(units).toHaveLength(1);
+              expect(units[0]?.claimIds).toEqual([]);
               expect(t.limitationCodes()).toContain("items_discarded:1");
             }
           } else {
@@ -355,6 +359,21 @@ describe("opportunity generation handler", () => {
     const units = [...t.data.tables.opportunities.values()].map((row) => row.unit);
     expect(units[0]?.risksAndAssumptions).not.toContain(LOW_EVIDENCE_NOTE);
   });
+  it("keeps an idea that cites competitors the request never supplied", async () => {
+    const t = await setup();
+    t.llm.script(
+      output([
+        item("Debt tracker", {
+          reliesOn: { claims: ["L01"], competitors: ["C01", "C07", "C08"], gaps: ["G01"] },
+        }),
+      ]),
+    );
+    await t.handler.execute(t.context);
+    const units = [...t.data.tables.opportunities.values()].map((row) => row.unit);
+    expect(units).toHaveLength(1);
+    expect(units[0]?.competitorIds).toHaveLength(1);
+    expect(t.limitationCodes()).toContain("items_discarded:2");
+  });
   it("completes with nothing persisted when the model returns no opportunities", async () => {
     const t = await setup();
     t.llm.script({ schemaVersion: 1, insufficientEvidence: true, opportunities: [] });
@@ -367,7 +386,8 @@ describe("opportunity generation handler", () => {
 
   it("saves the checkpoint when every item is discarded so a redelivery does not re-analyze", async () => {
     const t = await setup();
-    t.llm.script(analysisFixtures.opportunityGeneration.invalid.unknownReliesOnHandle);
+    // An idea attached to a pain point handle that was never supplied is always discarded.
+    t.llm.script(output([item("Wrong problem", { painPoint: "P09" })]));
     await expect(t.handler.execute(t.context)).resolves.toBe("completed");
     expect(t.data.tables.opportunities.size).toBe(0);
     expect(t.checkpoints.isComplete(t.sessionId, "opportunity_generation")).toBe(true);

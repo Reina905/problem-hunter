@@ -138,13 +138,22 @@ function buildRequestParts(
   return { parts, tables: { claims: claimIds, competitors: competitorIds, gaps: gapIds } };
 }
 
-/** Resolves every `reliesOn` handle. Returns null when any handle was not supplied in the request. */
+/**
+ * Resolves the `reliesOn` handles to persisted row ids. A handle that was not supplied in the
+ * request is dropped and counted, so only real rows are ever linked. The opportunity itself is
+ * kept: its pain point is validated, and losing the idea over a stray citation leaves the
+ * problem with no solution.
+ */
 function resolveReliesOn(item: OpportunityItem, tables: HandleTables) {
+  let unknown = 0;
   const resolve = (handles: readonly string[], table: ReadonlyMap<string, string>) => {
     const ids: string[] = [];
     for (const handle of handles) {
       const id = table.get(handle);
-      if (id === undefined) return null;
+      if (id === undefined) {
+        unknown += 1;
+        continue;
+      }
       ids.push(id);
     }
     return [...new Set(ids)];
@@ -152,10 +161,8 @@ function resolveReliesOn(item: OpportunityItem, tables: HandleTables) {
   const claimIds = resolve(item.reliesOn.claims, tables.claims);
   const competitorIds = resolve(item.reliesOn.competitors, tables.competitors);
   const marketGapIds = resolve(item.reliesOn.gaps, tables.gaps);
-  if (claimIds === null || competitorIds === null || marketGapIds === null) return null;
-  return { claimIds, competitorIds, marketGapIds };
+  return { claimIds, competitorIds, marketGapIds, unknown };
 }
-
 const clip = (text: string, max: number): string => text.slice(0, max);
 
 export function makeOpportunityGenerationHandler(
@@ -299,12 +306,17 @@ function toUnits(
   const units: OpportunityUnit[] = [];
   const seen = new Set<string>();
   for (const item of items) {
-    const relied = item.painPoint === PAIN_POINT_HANDLE ? resolveReliesOn(item, tables) : null;
     const key = normalizeKey(item.name);
-    if (relied === null || seen.has(key)) {
-      runtime.discard();
+    if (item.painPoint !== PAIN_POINT_HANDLE) {
+      runtime.discard(1, "unknown_handle");
       continue;
     }
+    if (seen.has(key)) {
+      runtime.discard(1, "duplicate_or_full");
+      continue;
+    }
+    const relied = resolveReliesOn(item, tables);
+    if (relied.unknown > 0) runtime.discard(relied.unknown, "unknown_handle");
     if (units.length >= settings.opportunitiesPerPainPointMax) {
       runtime.discard();
       continue;
