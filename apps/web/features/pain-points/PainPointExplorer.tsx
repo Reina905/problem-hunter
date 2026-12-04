@@ -17,9 +17,11 @@ import { requestWithSessionIdentity } from "../research-session/session-identity
 import {
   INSUFFICIENT_EVIDENCE_EXPLANATION,
   INSUFFICIENT_EVIDENCE_TITLE,
+  WEAK_ONLY_EXPLANATION,
   independentSourcesText,
   painPointSourcesHref,
 } from "../results/results-model";
+import { WeakSignals } from "../results/WeakSignals";
 import "../results/results.css";
 import {
   FREQUENCY_LABELS,
@@ -29,6 +31,7 @@ import {
   painPointHref,
   parseSourceSort,
   sortBySources,
+  weakOnly,
   type SourceSort,
 } from "./pain-point-model";
 
@@ -88,7 +91,9 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
       ),
     {
       key: sessionId,
-      isEmpty: (envelope) => confirmedOnly(envelope.data.painPoints).length === 0,
+      isEmpty: (envelope) =>
+        confirmedOnly(envelope.data.painPoints).length === 0 &&
+        weakOnly(envelope.data.painPoints).length === 0,
     },
   );
   if (state.status === "loading")
@@ -108,7 +113,21 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
     );
   }
   const confirmed = confirmedOnly(state.data.data.painPoints);
+  const weak = weakOnly(state.data.data.painPoints);
   const visible = sortBySources(confirmed, sort);
+  if (confirmed.length === 0) {
+    return (
+      <div className="results-dashboard">
+        <ViewState
+          state="empty"
+          title={INSUFFICIENT_EVIDENCE_TITLE}
+          explanation={WEAK_ONLY_EXPLANATION}
+          next={{ label: "Back to the research", href: `/research/${sessionId}` }}
+        />
+        <WeakSignals sessionId={sessionId} painPoints={weak} />
+      </div>
+    );
+  }
   return (
     <div className="results-dashboard pain-point-list-view">
       <div className="pain-point-toolbar">
@@ -146,6 +165,7 @@ function List({ sessionId, api, hints }: Required<PainPointExplorerProps>) {
           </li>
         ))}
       </ul>
+      <WeakSignals sessionId={sessionId} painPoints={weak} />
     </div>
   );
 }
@@ -158,7 +178,7 @@ export function PainPointExplorer({ sessionId, api, hints }: PainPointExplorerPr
       className="pain-point-explorer"
       eyebrow="Confirmed problems"
       title="Pain points"
-      subtitle="Each problem here is described by at least two independent sources."
+      subtitle="Each confirmed problem is described by at least two independent sources. Single-source weak signals are listed apart."
       back={{ href: `/research/${sessionId}`, label: "Back to the research" }}
     >
       {isUuid(sessionId) ? (

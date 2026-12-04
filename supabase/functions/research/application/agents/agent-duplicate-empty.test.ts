@@ -58,7 +58,7 @@ const STAGES = RESEARCH_STAGES as readonly ResearchStage[];
 const BLOG_TEXT =
   "Another freelancer writes: late payment is the biggest problem for me, and chasing invoices ruins my week.";
 const SPREADSHEET_EXCERPT = "Half of us use spreadsheets to track who owes what.";
-const BLOG_EXCERPT = "late payment is the biggest problem for me";
+const CORROBORATION_EXCERPT = "Late payment is the biggest problem for freelancers in my group.";
 
 const PAGES = new Map<string, { host: string; text: string }>([
   [extractedContents.complaint.url, { host: "forum.example.com", text: SOURCE_TEXTS.complaint }],
@@ -158,7 +158,7 @@ function discoveryResponse(request: LLMRequest<unknown>, mode: DiscoveryMode): u
 
 function validationResponse(request: LLMRequest<unknown>, mode: ValidationMode): unknown {
   const evidence = [
-    { handle: "S99", excerpt: BLOG_EXCERPT, origin: "extracted_content", class: "direct" },
+    { handle: "S99", excerpt: CORROBORATION_EXCERPT, origin: "extracted_content", class: "direct" },
   ];
   const response = {
     ...clone(analysisFixtures.validation.valid),

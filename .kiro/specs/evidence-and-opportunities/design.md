@@ -265,7 +265,7 @@ The deadline guard (Requirement 3.6) refuses to start an operation when `elapsed
 
 ### Allotment of the Scope_Limits
 
-`computeAllotments(limits)` applies fixed integer weights with largest-remainder rounding. The weights equal the reference table of Decision D3, so the reference limits reproduce it exactly.
+`computeAllotments(limits)` applies fixed integer weights with largest-remainder rounding. The weights equal the reference table of Decision D3, so the reference limits (24 queries, 20 extractions, 16 analyses, 40 sources) reproduce it exactly. The configured `standard` limits are 36 queries and 24 analyses (`SCOPE_STANDARD_MAX_QUERIES`, `SCOPE_STANDARD_MAX_ANALYSES`), so the stages receive 1.5 times the reference queries and analyses. Tavily credits spent on queries rise by about 50%.
 
 | Stage (agent) | Queries | Extractions | Analyses | Sources |
 | --- | --- | --- | --- | --- |
@@ -289,8 +289,8 @@ Plans are data. Each entry is `{ sourceType, depth, language }`, where language 
 | Stage | Plan (reference) |
 | --- | --- |
 | `audience_research` | 2 `community`, 2 `web`. All `basic`. |
-| `pain_discovery` | 2 `community`, 1 `tech_community`, 1 `developer_issues`, 2 `web`. All `basic`. |
-| `pain_validation` | 1 `reviews`, 1 `web`. `basic`. |
+| `pain_discovery` | 2 `community`, 1 `tech_community`, 1 `developer_issues`, 2 `web`. The 2 `community` entries use `advanced` depth (2 Tavily credits each), because `basic` returns snippets of about 140 characters for Reddit and Quora. The rest are `basic`. |
+| `pain_validation` | `community`, `tech_community`, `web`, `reviews`, in this order. All `basic`. The plan is not filtered by the Pain_Point's existing Source_Types. The first query is always first-person (`community`, else `tech_community`) even when the Pain_Point already has that type, then the types the Pain_Point lacks come first (`web`, `reviews`), then the others. A source already linked is never re-added, and the independence rule (Requirement 14.6) still prevents counting one origin twice. |
 | `market_research` | 3 `reviews`, 3 `web`. Up to `floor(queries / 3)` of the pricing and limitation queries use `advanced`. |
 | `market_gap_analysis` | 1 `reviews`, 1 `web`, issued only when the pool lacks sources for a Pain_Point. |
 | `evidence_audit` | 2 `web`, used only to re-find a source that failed re-extraction. |
@@ -577,7 +577,7 @@ The profile is labeled an interpretation. The Output_Schema rejects any quotatio
 
 #### `pain_validation` (Pain Hunter)
 
-For each `candidate` Pain_Point in stable order: search for corroboration in source types different from the ones already supporting it (while any remain), extract within the allotment, analyze with `pain-hunter.validation@1` (output: `intensity`, new evidence and claims), then call `persistValidationUnit`. The handler computes the Independent_Source_Count with the domain function, sets `observed_frequency` and `validation_status`, and takes `estimated_intensity` from the model. It never deletes a Pain_Point (Requirement 13.7). If no Pain_Point is `validated`, it records `no_validated_pain_points`.
+For each `candidate` Pain_Point in stable order: search for corroboration in the order `community`, `tech_community`, `web`, `reviews`, where the first query is always first-person even when the Pain_Point already has that source type (a new query finds different threads), and the remaining queries prefer the source types the Pain_Point does not have yet; a source already linked is never re-added and the independence rule still prevents counting one origin twice; extract within the allotment, analyze with `pain-hunter.validation@1` (output: `intensity`, new evidence and claims), then call `persistValidationUnit`. The handler computes the Independent_Source_Count with the domain function, sets `observed_frequency` and `validation_status`, and takes `estimated_intensity` from the model. It never deletes a Pain_Point (Requirement 13.7). If no Pain_Point is `validated`, it records `no_validated_pain_points`.
 
 #### `market_research` (Market Hunter)
 
@@ -1067,7 +1067,7 @@ For every Output_Schema kind, a case each for: a valid response, invalid JSON, a
 
 Agent-specific assertions:
 
-- **Pain Hunter.** At least two distinct source types combined and one `web` search in `pain_discovery`. Evidence references preserved. No invented testimonial: every user statement equals a stored Excerpt. Observations and assumptions kept in separate claim types. A weak Pain_Point stays visible with low confidence.
+- **Pain Hunter.** At least two distinct source types combined and one `web` search in `pain_discovery`. Evidence references preserved. No invented testimonial: every user statement equals a stored Excerpt. Observations and assumptions kept in separate claim types. A weak Pain_Point stays visible with low confidence, and the web lists it in the separate "Weak signals" section (Application Requirements 14.12 and 15.8).
 - **Market Hunter.** At least two source types combined. Competitors linked to the right Pain_Points. Documented pricing kept apart from `unavailable`. One Competitor_Analysis per Pain_Point. Null indicator values reported as unavailable.
 - **Opportunity Architect.** Generation reads only persisted findings. Links to Pain_Points, gaps, competitors, and claims preserved. Facts kept apart from hypotheses. Scores null when commercial evidence is absent. A Persona with a four-word quotation is rejected.
 - **Evidence Auditor.** Unsupported claims identified. A contradicting verified Excerpt yields `contradicted`. The five statuses distinguished over a table. An inaccessible source never yields `verified`. A snippet-only claim stops at `partially_supported`.

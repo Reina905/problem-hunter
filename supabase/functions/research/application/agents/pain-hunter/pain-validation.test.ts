@@ -1,3 +1,4 @@
+import type { SourceType } from "@problem-hunter/contracts";
 import { describe, expect, it } from "vitest";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
 import { analysisFixtures, SOURCE_TEXTS, searchResults } from "../../../testing/agent-fixtures.ts";
@@ -92,6 +93,10 @@ interface SetupOptions {
   readonly pages?: readonly [string, string];
   /** Excerpts of the Pain_Points seeded before the stage runs. */
   readonly painPoints?: readonly { title: string; excerpt: string }[];
+  /** Source_Type of the source the seeded Pain_Points already rest on. Default `community`. */
+  readonly seedType?: SourceType;
+  /** Scope limit on queries, which sets the stage's query allotment. Default 24 (2 queries). */
+  readonly maxQueries?: number;
 }
 
 async function setup(options: SetupOptions = {}) {
@@ -119,7 +124,7 @@ async function setup(options: SetupOptions = {}) {
   const { source } = await pool.addSource(sessionId, {
     canonicalUrl: canonical.url,
     originalUrl: FIRST_URL,
-    sourceType: "community",
+    sourceType: options.seedType ?? "community",
     origin: "extraction",
     provider: "tavily",
     discoveredByStage: "pain_discovery",
@@ -173,8 +178,8 @@ async function setup(options: SetupOptions = {}) {
     sessionId,
     configuration: { audience: "Freelance designers", region: "Mexico", languages: ["en"] },
     scopeLimits: {
-      maxSources: 40,
-      maxQueries: 24,
+      maxSources: options.maxQueries === undefined ? 40 : 400,
+      maxQueries: options.maxQueries ?? 24,
       maxExtractions: 20,
       maxAnalyses: 16,
       maxConcurrency: 3,
@@ -271,7 +276,8 @@ describe("pain validation handler", () => {
     await expect(t.handler.execute(t.context)).resolves.toBe("completed");
 
     const searched = (t.search.calls as { sourceType: string }[]).map((call) => call.sourceType);
-    expect(searched).toEqual(["reviews", "web"]);
+    // The Pain_Point rests on a community source, and the first query is still a community one.
+    expect(searched).toEqual(["community", "tech_community"]);
     const [painPoint] = painPointRows(t.data);
     expect(painPoint).toMatchObject({
       validationStatus: "validated",
@@ -504,13 +510,13 @@ describe("pain validation handler", () => {
       expect(painPointRows(t.data)[0]).toMatchObject({ validationStatus: "weak" });
     });
 
-    it("searches a Source_Type different from the existing evidence and preserves evidence references", async () => {
+    it("searches first-person Source_Types and preserves evidence references", async () => {
       const t = await setup();
       t.llm.script(validationResponse());
       await t.handler.execute(t.context);
 
       const searched = (t.search.calls as { sourceType: string }[]).map((call) => call.sourceType);
-      expect(searched).not.toContain("community");
+      expect(searched).toContain("community");
       const sourceIds = new Set(t.data.tables.sources.keys());
       for (const row of t.data.tables.evidence.values()) {
         expect(sourceIds.has(row.sourceId)).toBe(true);
@@ -535,6 +541,150 @@ describe("pain validation handler", () => {
         promptVersion: "pain-hunter.validation@99",
       });
       expect(t.llm.calls).toHaveLength(before + 1);
+    });
+  });
+});
+
+/** The review fixtures, relabeled as hits of `sourceType`, so a query of that type finds them. */
+const hitsOfType = (sourceType: SourceType) =>
+  searchResults.reviews.map((result) => ({ ...result, sourceType }));
+const searchedTypes = (t: { search: { calls: unknown[] } }): string[] =>
+  (t.search.calls as { sourceType: string }[]).map((call) => call.sourceType);
+
+describe("pain validation query selection", () => {
+  it("makes the first query a community query for a Pain_Point found on a community", async () => {
+    const t = await setup({ seedType: "community" });
+    t.llm.script(validationResponse());
+    await t.handler.execute(t.context);
+    expect(searchedTypes(t)[0]).toBe("community");
+  });
+
+  it("runs only the first-person query when the allotment allows one query", async () => {
+    // The Pain_Point has no community source, and the single query is still a community one.
+    const t = await setup({ seedType: "web", maxQueries: 12 });
+    t.llm.script(validationResponse());
+    await t.handler.execute(t.context);
+    expect(searchedTypes(t)).toEqual(["community"]);
+  });
+
+  it.each([
+    ["community", ["community", "tech_community", "web", "reviews"]],
+    ["tech_community", ["community", "web", "reviews", "tech_community"]],
+    ["web", ["community", "tech_community", "reviews", "web"]],
+    ["reviews", ["community", "tech_community", "web", "reviews"]],
+  ] as const)(
+    "puts community first and then Source_Types a %s Pain_Point lacks before the ones it has",
+    async (seedType, expected) => {
+      const t = await setup({ seedType, maxQueries: 100 });
+      t.llm.script(validationResponse());
+      await t.handler.execute(t.context);
+      expect(searchedTypes(t)).toEqual(expected);
+    },
+  );
+
+  it.each([1, 2, 3, 4, 9])(
+    "never repeats a Source_Type, whatever the query allotment (%i)",
+    async (allotment) => {
+      // The stage allotment is 2 / 25 of the scope: 12 queries give 1, 100 give 8.
+      const t = await setup({ maxQueries: Math.round(allotment * 12.5) });
+      t.llm.script(validationResponse());
+      await t.handler.execute(t.context);
+      const searched = searchedTypes(t);
+      expect(new Set(searched).size).toBe(searched.length);
+      expect(searched.length).toBeLessThanOrEqual(4);
+      expect(searched.length).toBeGreaterThan(0);
+    },
+  );
+
+  it("does not add a source already linked to the Pain_Point, and spends no analysis on it", async () => {
+    const t = await setup();
+    // Every query finds only the thread the Pain_Point already rests on.
+    t.search.setDefault([
+      {
+        ...searchResults.community[0],
+        url: FIRST_URL,
+        host: "forum.example.com",
+        sourceType: "community",
+      },
+    ]);
+    await expect(t.handler.execute(t.context)).resolves.toBe("completed");
+    expect(t.llm.calls).toHaveLength(0);
+    expect(t.data.tables.evidence.size).toBe(1);
+    expect(painPointRows(t.data)[0]).toMatchObject({
+      validationStatus: "weak",
+      independentSourceCount: 1,
+    });
+  });
+
+  it("keeps the linked thread out of the analysis when a new thread is found next to it", async () => {
+    const t = await setup();
+    t.search.setDefault([
+      { ...searchResults.community[0], url: FIRST_URL, host: "forum.example.com" },
+      ...hitsOfType("community").slice(0, 1),
+    ]);
+    t.llm.script(validationResponse());
+    await t.handler.execute(t.context);
+    const parts = t.cached.captured[0]?.request.untrustedContent ?? [];
+    expect(parts.some((part) => part.includes(SOURCE_TEXTS.complaint))).toBe(false);
+    expect(parts.some((part) => part.includes(CORROBORATION))).toBe(true);
+  });
+
+  it("counts a different community thread as an independent source", async () => {
+    const t = await setup();
+    t.search.setDefault(hitsOfType("community"));
+    t.llm.script(validationResponse());
+    await t.handler.execute(t.context);
+    expect(painPointRows(t.data)[0]).toMatchObject({
+      validationStatus: "validated",
+      independentSourceCount: 2,
+    });
+  });
+
+  it("does not count a repost of the same thread found by a new community query", async () => {
+    const t = await setup({
+      pages: [`Reposted: ${SOURCE_TEXTS.complaint}`, "Unrelated page about reporting."],
+    });
+    t.search.setDefault(hitsOfType("community"));
+    t.llm.script(
+      validationResponse({
+        evidence: [
+          {
+            handle: "S01",
+            excerpt: "I wait six weeks for most invoices to be paid.",
+            origin: "extracted_content",
+            class: "direct",
+          },
+        ],
+      }),
+    );
+    await t.handler.execute(t.context);
+    expect(painPointRows(t.data)[0]).toMatchObject({
+      validationStatus: "weak",
+      independentSourceCount: 1,
+    });
+  });
+
+  it("does not count a thread that links to the thread the Pain_Point rests on", async () => {
+    const t = await setup({
+      pages: [`Same story as ${FIRST_URL}: late payment is the biggest problem.`, "Other page."],
+    });
+    t.search.setDefault(hitsOfType("community"));
+    t.llm.script(
+      validationResponse({
+        evidence: [
+          {
+            handle: "S01",
+            excerpt: "late payment is the biggest problem.",
+            origin: "extracted_content",
+            class: "direct",
+          },
+        ],
+      }),
+    );
+    await t.handler.execute(t.context);
+    expect(painPointRows(t.data)[0]).toMatchObject({
+      validationStatus: "weak",
+      independentSourceCount: 1,
     });
   });
 });

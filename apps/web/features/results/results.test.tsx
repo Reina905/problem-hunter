@@ -20,7 +20,19 @@ vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
 
 import { LIMITATION_MESSAGES } from "./limitation-messages";
 import { ResultsDashboard } from "./ResultsDashboard";
-import { INSUFFICIENT_EVIDENCE_EXPLANATION, NO_CANDIDATES_EXPLANATION } from "./results-model";
+import {
+  INSUFFICIENT_EVIDENCE_EXPLANATION,
+  NO_CANDIDATES_EXPLANATION,
+  PAIN_POINTS_HEADING,
+  WEAK_ONLY_EXPLANATION,
+  WEAK_SIGNALS_HEADING,
+  WEAK_SIGNALS_INTRO,
+  confirmedPainPoints,
+  countRows,
+  emptyResultsExplanation,
+  hasPersistedFindings,
+  weakPainPoints,
+} from "./results-model";
 
 const SESSION = "0b6f1c1e-3c1a-4f55-9a8e-6d2f4a1b9c77";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -111,6 +123,20 @@ const emptyCounts = {
   },
 };
 
+function unconfirmed(n: number, status: "weak" | "candidate", title: string) {
+  const validated = overview("completed").painPoints[0]!;
+  return {
+    painPoint: {
+      ...validated.painPoint,
+      painPointId: uuid(n),
+      title,
+      description: `Description ${title}`,
+      independentSourceCount: 1,
+      validationStatus: status,
+    },
+    opportunities: [],
+  };
+}
 function respond(data: ResultsOverview) {
   return {
     ok: true as const,
@@ -268,19 +294,8 @@ describe("ResultsDashboard completed", () => {
     // Under its own problem a card does not repeat the problem title.
     expect(within(ideas).queryByText(/^Solves:/)).toBeNull();
   });
-  it("shows only validated pain points and hides single-source and candidate ones", async () => {
-    const base = overview("completed");
-    const validated = base.painPoints[0]!;
-    const unconfirmed = (n: number, status: "weak" | "candidate", title: string) => ({
-      painPoint: {
-        ...validated.painPoint,
-        painPointId: uuid(n),
-        title,
-        independentSourceCount: 1,
-        validationStatus: status,
-      },
-      opportunities: [],
-    });
+  it("shows weak signals in their own section and keeps candidates hidden", async () => {
+    const validated = overview("completed").painPoints[0]!;
     renderDashboard(
       vi.fn().mockResolvedValue(
         respond(
@@ -295,27 +310,80 @@ describe("ResultsDashboard completed", () => {
       ),
     );
     await screen.findByRole("heading", { name: "Shift handover errors" });
-    expect(screen.queryByRole("heading", { name: "Lock-in" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Fees" })).toBeNull();
+    const confirmedSection = screen.getByRole("region", { name: PAIN_POINTS_HEADING });
+    expect(within(confirmedSection).queryByText("Lock-in")).toBeNull();
+    const weakSection = screen.getByRole("region", { name: WEAK_SIGNALS_HEADING });
+    expect(within(weakSection).getByRole("heading", { level: 2 }).textContent).toBe(
+      WEAK_SIGNALS_HEADING,
+    );
+    expect(within(weakSection).getByText(WEAK_SIGNALS_INTRO)).toBeTruthy();
+    const item = within(weakSection).getByRole("article", { name: "Lock-in" });
+    expect(within(item).getByRole("heading", { level: 3 }).textContent).toBe("Lock-in");
+    expect(within(item).getByText("Weak signal")).toBeTruthy();
+    expect(within(item).getByText("Description Lock-in")).toBeTruthy();
+    expect(within(item).getByRole("link", { name: "Lock-in" }).getAttribute("href")).toBe(
+      `/research/${SESSION}/pain-points/${uuid(2)}`,
+    );
+    expect(
+      within(item)
+        .getByRole("link", { name: "Found in 1 independent source, not confirmed: Lock-in" })
+        .getAttribute("href"),
+    ).toBe(`/research/${SESSION}/evidence?painPointId=${uuid(2)}`);
+    // Weak signals carry no solution ideas.
+    expect(within(weakSection).queryByText(/to solve this problem|Solution idea/)).toBeNull();
+    expect(screen.queryByText(WEAK_ONLY_EXPLANATION)).toBeNull();
     const counts = screen.getByRole("region", { name: "Counts" });
     expect(within(counts).getByText("Problems found").nextSibling?.textContent).toBe("1");
+    expect(within(counts).getByText("Weak signals").nextSibling?.textContent).toBe("1");
   });
-  it("shows the honest empty state when no pain point has two independent sources", async () => {
-    const base = overview("completed");
-    const weak = {
-      painPoint: {
-        ...base.painPoints[0]!.painPoint,
-        independentSourceCount: 1,
-        validationStatus: "weak",
-      },
-      opportunities: [],
-    };
+  it("renders weak signal text as escaped text", async () => {
+    const weak = unconfirmed(2, "weak", "<img src=x onerror=alert(1)>");
+    renderDashboard(
+      vi.fn().mockResolvedValue(respond(overview("completed", { painPoints: [weak] as never }))),
+    );
+    const section = await screen.findByRole("region", { name: WEAK_SIGNALS_HEADING });
+    expect(section.querySelector("img")).toBeNull();
+    expect(within(section).getByText("<img src=x onerror=alert(1)>")).toBeTruthy();
+  });
+  it("shows no weak section and a zero weak count when there are no weak signals", async () => {
+    renderDashboard(vi.fn().mockResolvedValue(respond(overview("completed"))));
+    await screen.findByRole("heading", { name: "Shift handover errors" });
+    expect(screen.queryByRole("region", { name: WEAK_SIGNALS_HEADING })).toBeNull();
+    const counts = screen.getByRole("region", { name: "Counts" });
+    expect(within(counts).getByText("Weak signals").nextSibling?.textContent).toBe("0");
+  });
+  it("shows the empty state first and then the weak signals when none is confirmed", async () => {
+    const weak = unconfirmed(2, "weak", "Lock-in");
     renderDashboard(
       vi.fn().mockResolvedValue(respond(overview("completed", { painPoints: [weak] as never }))),
     );
     await screen.findByText("We couldn't confirm any problem with enough independent sources.");
-    expect(screen.queryByRole("heading", { name: "Shift handover errors" })).toBeNull();
-    expect(screen.queryByText(/Found in 1 source/)).toBeNull();
+    expect(screen.getByText(WEAK_ONLY_EXPLANATION)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: PAIN_POINTS_HEADING })).toBeNull();
+    const empty = screen.getByRole("region", {
+      name: "We couldn't confirm any problem with enough independent sources.",
+    });
+    const weakSection = screen.getByRole("region", { name: WEAK_SIGNALS_HEADING });
+    expect(
+      empty.compareDocumentPosition(weakSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(weakSection).getByRole("article", { name: "Lock-in" })).toBeTruthy();
+    const counts = screen.getByRole("region", { name: "Counts" });
+    expect(within(counts).getByText("Problems found").nextSibling?.textContent).toBe("0");
+    expect(within(counts).getByText("Weak signals").nextSibling?.textContent).toBe("1");
+  });
+  it("shows the honest empty state without a weak section when only candidates exist", async () => {
+    const candidate = unconfirmed(3, "candidate", "Fees");
+    renderDashboard(
+      vi
+        .fn()
+        .mockResolvedValue(respond(overview("completed", { painPoints: [candidate] as never }))),
+    );
+    await screen.findByText("We couldn't confirm any problem with enough independent sources.");
+    expect(screen.getByText(INSUFFICIENT_EVIDENCE_EXPLANATION)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: WEAK_SIGNALS_HEADING })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Fees" })).toBeNull();
   });
   it("uses the handed-over response without a new request, and one request per retry after an error", async () => {
     const getResults = vi.fn().mockResolvedValue(respond(overview("completed")));
@@ -420,5 +488,74 @@ describe("ResultsDashboard states", () => {
     await screen.findByText("Research not found");
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.getByRole("link", { name: "Discover a problem" })).toBeTruthy();
+  });
+});
+
+describe("results model weak signals", () => {
+  const base = overview("completed").painPoints[0]!;
+  const entry = (n: number, status: "validated" | "weak" | "candidate", sources: number) => ({
+    painPoint: {
+      ...base.painPoint,
+      painPointId: uuid(n),
+      validationStatus: status,
+      independentSourceCount: sources,
+    },
+    opportunities: [],
+  });
+  it("returns only weak entries, best supported first and stable, without mutating", () => {
+    const entries = [
+      entry(1, "weak", 1),
+      entry(2, "validated", 4),
+      entry(3, "candidate", 1),
+      entry(4, "weak", 2),
+      entry(5, "weak", 1),
+    ] as ResultsOverview["painPoints"];
+    expect(weakPainPoints(entries).map((e) => e.painPoint.painPointId)).toEqual([
+      uuid(4),
+      uuid(1),
+      uuid(5),
+    ]);
+    expect(confirmedPainPoints(entries).map((e) => e.painPoint.painPointId)).toEqual([uuid(2)]);
+    expect(entries.map((e) => e.painPoint.painPointId)).toEqual([
+      uuid(1),
+      uuid(2),
+      uuid(3),
+      uuid(4),
+      uuid(5),
+    ]);
+    expect(weakPainPoints([])).toEqual([]);
+  });
+  it("adds a weak signals row after the confirmed count", () => {
+    const rows = countRows(overview("completed").counts, 2, 3);
+    expect(rows.slice(0, 2)).toEqual([
+      { label: "Problems found", value: 2 },
+      { label: "Weak signals", value: 3 },
+    ]);
+    expect(countRows(emptyCounts, 0)[1]).toEqual({ label: "Weak signals", value: 0 });
+  });
+  it("chooses the empty explanation from the counts and the weak signals", () => {
+    expect(emptyResultsExplanation(emptyCounts)).toBe(NO_CANDIDATES_EXPLANATION);
+    expect(emptyResultsExplanation({ ...emptyCounts, painPoints: 2 })).toBe(
+      INSUFFICIENT_EVIDENCE_EXPLANATION,
+    );
+    expect(emptyResultsExplanation({ ...emptyCounts, painPoints: 2 }, 0)).toBe(
+      INSUFFICIENT_EVIDENCE_EXPLANATION,
+    );
+    expect(emptyResultsExplanation({ ...emptyCounts, painPoints: 2 }, 1)).toBe(
+      WEAK_ONLY_EXPLANATION,
+    );
+  });
+  it("still counts a session with only weak signals as having persisted findings", () => {
+    expect(
+      hasPersistedFindings(
+        overview("failed", {
+          painPoints: [entry(1, "weak", 1)] as never,
+          counts: emptyCounts,
+        }),
+      ),
+    ).toBe(true);
+    expect(hasPersistedFindings(overview("failed", { painPoints: [], counts: emptyCounts }))).toBe(
+      false,
+    );
   });
 });

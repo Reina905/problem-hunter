@@ -30,6 +30,7 @@ import { degradeAnalysis, onSearchFailure } from "../shared/degrade.ts";
 import { extractPages } from "../shared/extract-pages.ts";
 import {
   resolvePlan,
+  SEARCH_PLANS,
   type ResolvedPlanEntry,
   withRegion,
   type SearchableSourceType,
@@ -54,14 +55,8 @@ const AUDIENCE_QUERY_MAX_CHARS = 100;
 const TEXT_PART_MAX_CHARS = 2000;
 /** Content of an already stored source that is compared for copying (see `independentCount`). */
 const EXISTING_CONTENT_COMPARE_CHARS = 20_000;
-/** Fallback order when the plan has no Source_Type left that differs from the existing evidence. */
-const SEARCHABLE_TYPES: readonly SearchableSourceType[] = [
-  "community",
-  "tech_community",
-  "developer_issues",
-  "reviews",
-  "web",
-];
+/** Source_Types in which people describe their own problems, in query priority order. */
+const FIRST_PERSON_TYPES: readonly SearchableSourceType[] = ["community", "tech_community"];
 
 /** Everything the handler needs. Reads no environment variable and no credential. */
 export interface PainValidationDeps {
@@ -81,8 +76,8 @@ const flatten = (text: string, max: number): string =>
 /**
  * Pain Hunter, stage `pain_validation` (Requirement 13).
  *
- * For each `candidate` Pain_Point in stable order: search Source_Types that differ from the
- * ones already supporting it, extract, analyze once, and persist one validation unit with the
+ * For each `candidate` Pain_Point in stable order: search first-person Source_Types first and
+ * then the ones that differ from those already supporting it, extract, analyze once, and persist one validation unit with the
  * checkpoint. Every candidate leaves the stage as `validated` or `weak`, even when its
  * allotment is spent: the status then rests on the evidence it already has. Nothing is deleted.
  * Frequency, status, and the independent source count come from the Domain_Layer. Only the
@@ -333,23 +328,34 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
 // Search helpers
 
 /**
- * The stage plan (reviews, web) minus the Source_Types the Pain_Point already rests on. When
- * none is left, the first Source_Type outside the existing ones, if any remains. Languages
- * rotate over the plan positions as in every stage (Requirement 4.10).
+ * The validation queries of one Pain_Point, in execution order. The plan is never filtered by
+ * the evidence the Pain_Point already has. Instead:
+ *  1. The first query is always first-person (`community`, else `tech_community`), even when
+ *     the Pain_Point already rests on that type, because a query phrased with the pain title
+ *     finds other threads than the one that produced it. Whether a new thread counts is
+ *     decided by the independence rule, not here.
+ *  2. The rest prefer Source_Types the Pain_Point does not have yet, then the others, each
+ *     group in plan order. The plan lists a Source_Type once, so no type repeats.
+ * Languages rotate over the plan positions as in every stage (Requirement 4.10). The result is
+ * cut to the query allotment after the ordering, so a small allotment keeps the best queries.
  */
 function pickEntries(
   existingTypes: ReadonlySet<SourceType>,
   languages: readonly string[],
   queryAllotment: number,
 ): ResolvedPlanEntry[] {
-  const planned = resolvePlan(STAGE, languages, queryAllotment).filter(
-    (entry) => !existingTypes.has(entry.sourceType),
-  );
-  if (planned.length > 0) return planned;
-  const fallback = SEARCHABLE_TYPES.find((type) => !existingTypes.has(type));
-  const language = languages[0];
-  if (fallback === undefined || language === undefined || queryAllotment <= 0) return [];
-  return [{ sourceType: fallback, depth: "basic", language }];
+  const planned = resolvePlan(STAGE, languages, SEARCH_PLANS[STAGE].length);
+  const first =
+    FIRST_PERSON_TYPES.map((type) => planned.find((entry) => entry.sourceType === type)).find(
+      (entry) => entry !== undefined,
+    ) ?? null;
+  const rest = planned.filter((entry) => entry !== first);
+  const ordered = [
+    ...(first === null ? [] : [first]),
+    ...rest.filter((entry) => !existingTypes.has(entry.sourceType)),
+    ...rest.filter((entry) => existingTypes.has(entry.sourceType)),
+  ];
+  return ordered.slice(0, Math.max(0, queryAllotment));
 }
 
 // ---------------------------------------------------------------------------

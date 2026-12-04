@@ -366,6 +366,7 @@ Security, validation, and testing are part of this spec, as `.kiro/steering/spec
 9. THE Results_Dashboard SHALL provide navigation to the Pain_Point_Explorer, the Market_Explorer, the Opportunity_Explorer, and the Evidence_Explorer of the session.
 10. THE Results_Dashboard SHALL show a loading state, an error state for each Client_Error kind, and an unavailable state for `not_found` and `authentication` that does not reveal whether the session exists.
 11. THE Results_Dashboard SHALL state that the audit is an automated check and that a Verified status is not a guarantee (Requirement 20 criterion 7).
+12. THE Results_Dashboard SHALL show in its main list only the Pain_Points with the Validation_Status `validated` (at least two independent sources), labeled with the count "Problems found", AND SHALL list the Pain_Points with the Validation_Status `weak` (a single independent source, not confirmed, no Opportunity generated) in a separate section labeled "Weak signals", each with its title, independent source count, and a link to its source list, AND SHALL count them separately as "Weak signals", AND SHALL NOT show Pain_Points with the Validation_Status `candidate`. WHEN no Pain_Point is `validated` and at least one is `weak`, THE Results_Dashboard SHALL state that problems were found but none has two independent sources yet, and SHALL show the Weak signals section instead of the insufficient-evidence empty state.
 
 ### Requirement 15: Pain Point Explorer
 
@@ -380,6 +381,7 @@ Security, validation, and testing are part of this spec, as `.kiro/steering/spec
 5. THE Pain_Point_Explorer SHALL show, for each Claim, a link to its supporting Evidence_Records in the Evidence_Explorer (`claim` filter).
 6. THE Pain_Point_Explorer SHALL show a loading, an empty, an error, and a success state, AND SHALL show a not-found state WHEN `pain-point-detail` responds with status 404.
 7. THE Pain_Point_Explorer SHALL send the `painPointId` only after it matches the UUID format, AND SHALL show the not-found state for any other value without sending a request.
+8. THE Pain_Point_Explorer SHALL list the `validated` Pain_Points as its main list, AND SHALL list the `weak` Pain_Points in a separate section labeled "Weak signals" that states that each has a single independent source, is not confirmed, and has no solution ideas, AND SHALL NOT list `candidate` Pain_Points. WHEN no Pain_Point is `validated` and at least one is `weak`, THE Pain_Point_Explorer SHALL show only the Weak signals section with an explanation, not the empty state.
 
 ### Requirement 16: Market Intelligence Explorer
 

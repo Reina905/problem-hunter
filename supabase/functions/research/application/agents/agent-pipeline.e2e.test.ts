@@ -212,10 +212,18 @@ const SEARCH_RESULTS: Partial<
     web: [hit(URLS.blog, "The cost of late invoices", "Cash-flow gaps.", "web", 0.65)],
   },
   pain_validation: {
-    reviews: [
-      hit(URLS.reviewsPay, "Freelance pay forum", "Late payment is common.", "reviews", 0.85),
+    community: [
+      hit(URLS.reviewsPay, "Freelance pay forum", "Late payment is common.", "community", 0.85),
     ],
-    web: [hit(URLS.news, "Late payment news", "Independent workers report delays.", "web", 0.6)],
+    tech_community: [
+      hit(
+        URLS.news,
+        "Late payment news",
+        "Independent workers report delays.",
+        "tech_community",
+        0.6,
+      ),
+    ],
   },
   market_research: {
     reviews: [

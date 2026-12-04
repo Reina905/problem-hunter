@@ -92,6 +92,8 @@ The Supabase platform injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE
 | Evidence and Opportunities | `PAIN_POINTS_MAX`, `COMPETITORS_PER_PAIN_POINT_MAX`, `OPPORTUNITIES_PER_PAIN_POINT_MAX`, `EVIDENCE_EXCERPT_MAX_CHARS`, `AGENT_TIME_MARGIN_MS`, `RESULTS_PAGE_SIZE_MAX` |
 | Application | `EXPORT_LIMIT_ANONYMOUS_PER_PERIOD`, `EXPORT_LIMIT_USER_PER_PERIOD`, `EXPORT_LIMIT_PERIOD_SECONDS`, `EXPORT_MAX_BYTES`, `LIBRARY_PAGE_SIZE_MAX` |
 
+The `standard` scope reference values are 36 queries (`SCOPE_STANDARD_MAX_QUERIES`) and 24 analyses (`SCOPE_STANDARD_MAX_ANALYSES`). Each query costs 1 Tavily credit at `basic` depth and 2 credits at `advanced` depth (the `community` searches of `pain_discovery` and some `market_research` searches use `advanced`). Raising the queries from 24 to 36 raises the Tavily credits spent on queries per research by about 50%. Update the Supabase secrets of an existing deployment accordingly.
+
 `ALLOWED_ORIGINS` must contain the deployed web origin and `http://localhost:3000`, comma separated, with no wildcard. The browser never calls an Edge Function directly (the Credential_Proxy of the web app does), so CORS is defense in depth and not an authorization mechanism. Change it alone with `supabase secrets set ALLOWED_ORIGINS=<web origin>,http://localhost:3000`.
 
 `PIPELINE_WORKER_BUDGET_MS` must stay below `STAGE_LEASE_SECONDS * 1000` and below the Edge Function wall-clock limit of your plan (150 seconds on the free plan, 400 seconds on paid plans).

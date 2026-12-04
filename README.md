@@ -276,7 +276,7 @@ Leave all five unset to run on Gemini only.
 1. Create an account at <https://app.tavily.com>.
 2. Copy the API key from the dashboard (it starts with `tvly-`).
 
-Every search and extraction costs Tavily credits. The cache and the per-session limits (`SCOPE_STANDARD_*`) keep consumption bounded.
+Every search and extraction costs Tavily credits: a `basic` search costs 1 credit and an `advanced` search costs 2. The `community` searches of `pain_discovery` use `advanced` depth, because `basic` returns snippets of about 140 characters for Reddit and Quora. The standard scope allows 36 queries (`SCOPE_STANDARD_MAX_QUERIES`), about 50% more query credits than the previous 24. The cache and the per-session limits (`SCOPE_STANDARD_*`) keep consumption bounded.
 
 ### 5.3 Supabase values
 
@@ -870,7 +870,7 @@ Adapters in `infra/providers/` validate every provider response with Zod, so cal
 
 ### 11.3 Stage allotment
 
-`domain/evidence/stage-allotment.ts` divides the scope limits among the eight stages by fixed integer weights (floor, then largest remainders). The sum never exceeds a limit. At the reference limits of 24 queries, 20 extractions, 16 analyses, and 40 sources:
+`domain/evidence/stage-allotment.ts` divides the scope limits among the eight stages by fixed integer weights (floor, then largest remainders). The sum never exceeds a limit. At the reference limits of 24 queries, 20 extractions, 16 analyses, and 40 sources (the table that the unit test asserts; the configured standard scope of 36 queries and 24 analyses scales each stage by the same weights):
 
 | Stage                    | Queries | Extractions | Analyses | Sources |
 | ------------------------ | ------- | ----------- | -------- | ------- |

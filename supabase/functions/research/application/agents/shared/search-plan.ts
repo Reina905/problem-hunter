@@ -20,7 +20,10 @@ export type SearchPlanStage =
 /** One planned query before language assignment. */
 export interface PlanEntry {
   readonly sourceType: SearchableSourceType;
-  /** Pricing and limitation queries that may use `advanced` depth (market_research only). */
+  /**
+   * The query may use `advanced` depth: pricing and limitation queries in market_research,
+   * and first-person `community` queries in pain_discovery (see `advancedAllowance`).
+   */
   readonly advancedCandidate?: boolean;
 }
 
@@ -42,15 +45,26 @@ export const SEARCH_PLANS: Readonly<Record<SearchPlanStage, readonly PlanEntry[]
     { sourceType: "community" },
     { sourceType: "web" },
   ],
+  // Tavily `basic` returns snippets of about 140 characters for Reddit and Quora, too short to
+  // quote a first-person account. `advanced` returns chunks of about 800 characters, at 2
+  // credits per search instead of 1, so only the community entries pay for it.
   pain_discovery: [
-    { sourceType: "community" },
+    { sourceType: "community", advancedCandidate: true },
     { sourceType: "tech_community" },
     { sourceType: "developer_issues" },
     { sourceType: "web" },
-    { sourceType: "community" },
+    { sourceType: "community", advancedCandidate: true },
     { sourceType: "web" },
   ],
-  pain_validation: [{ sourceType: "reviews" }, { sourceType: "web" }],
+  // First-person Source_Types come first: people describe their own problems on communities
+  // and tech communities, rarely in reviews or on general web pages. A Pain_Point found on one
+  // community still gets a new community query, because its title finds different threads.
+  pain_validation: [
+    { sourceType: "community" },
+    { sourceType: "tech_community" },
+    { sourceType: "web" },
+    { sourceType: "reviews" },
+  ],
   market_research: [
     { sourceType: "reviews" },
     { sourceType: "web", advancedCandidate: true },
@@ -90,9 +104,22 @@ export function truncatePlan<T extends { readonly sourceType: SearchableSourceTy
 }
 
 /**
+ * How many `advancedCandidate` entries of a truncated plan get `advanced` depth. The decision
+ * depends only on the stage and the number of entries, so a resumed attempt resolves the same
+ * plan. market_research pays for at most floor(queries / 3) pricing and limitation queries.
+ * pain_discovery gives every surviving community entry the depth (at most two per plan, so two
+ * extra credits per research). Other stages stay `basic`.
+ */
+function advancedAllowance(stage: SearchPlanStage, entryCount: number): number {
+  if (stage === "market_research") return Math.floor(entryCount / 3);
+  if (stage === "pain_discovery") return entryCount;
+  return 0;
+}
+
+/**
  * Resolves a stage plan against a query allotment: truncates, rotates languages
- * round-robin (Requirement 4.10), and gives `advanced` depth to at most
- * floor(queries / 3) pricing and limitation queries in market_research.
+ * round-robin (Requirement 4.10), and gives `advanced` depth to the `advancedCandidate`
+ * entries within `advancedAllowance`.
  */
 export function resolvePlan(
   stage: SearchPlanStage,
@@ -101,7 +128,7 @@ export function resolvePlan(
 ): ResolvedPlanEntry[] {
   if (languages.length === 0) return [];
   const entries = truncatePlan(SEARCH_PLANS[stage], queryLimit);
-  let advancedLeft = stage === "market_research" ? Math.floor(entries.length / 3) : 0;
+  let advancedLeft = advancedAllowance(stage, entries.length);
   return entries.map((entry, index) => {
     const advanced = entry.advancedCandidate === true && advancedLeft > 0;
     if (advanced) advancedLeft -= 1;

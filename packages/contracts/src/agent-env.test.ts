@@ -111,9 +111,9 @@ describe("existing environment schemas are unaffected by the agent variables", (
   const researchCore: Record<string, string> = {
     ANONYMOUS_SESSION_TTL_SECONDS: "86400",
     SCOPE_STANDARD_MAX_SOURCES: "40",
-    SCOPE_STANDARD_MAX_QUERIES: "24",
+    SCOPE_STANDARD_MAX_QUERIES: "36",
     SCOPE_STANDARD_MAX_EXTRACTIONS: "20",
-    SCOPE_STANDARD_MAX_ANALYSES: "16",
+    SCOPE_STANDARD_MAX_ANALYSES: "24",
     SCOPE_STANDARD_MAX_CONCURRENCY: "3",
     ANONYMOUS_MAX_ACTIVE_SESSIONS: "1",
     USER_MAX_ACTIVE_SESSIONS: "3",

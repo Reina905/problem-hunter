@@ -36,7 +36,9 @@ import {
   painPointHref,
   painPointSourcesHref,
   stoppedEarlyBanner,
+  weakPainPoints,
 } from "./results-model.ts";
+import { WeakSignals } from "./WeakSignals.tsx";
 import "./results.css";
 
 export interface ResultsDashboardProps {
@@ -74,15 +76,17 @@ function Configuration({ overview }: { readonly overview: ResultsOverview }) {
 function Counts({
   overview,
   confirmedCount,
+  weakCount,
 }: {
   readonly overview: ResultsOverview;
   readonly confirmedCount: number;
+  readonly weakCount: number;
 }) {
   return (
     <section className="results-counts" aria-label="Counts">
       <h2>What was found</h2>
       <dl>
-        {countRows(overview.counts, confirmedCount).map((row) => (
+        {countRows(overview.counts, confirmedCount, weakCount).map((row) => (
           <div key={row.label}>
             <dt>{row.label}</dt>
             <dd>{row.value}</dd>
@@ -279,6 +283,7 @@ function Dashboard({
   }
 
   const confirmed = confirmedPainPoints(overview.painPoints);
+  const weak = weakPainPoints(overview.painPoints);
   const empty = confirmed.length === 0;
   return (
     <div className="results-dashboard">
@@ -295,14 +300,15 @@ function Dashboard({
         <ViewState
           state="empty"
           title={INSUFFICIENT_EVIDENCE_TITLE}
-          explanation={emptyResultsExplanation(overview.counts)}
+          explanation={emptyResultsExplanation(overview.counts, weak.length)}
           next={START_NEW_RESEARCH}
         />
       ) : null}
       <Configuration overview={overview} />
-      <Counts overview={overview} confirmedCount={confirmed.length} />
+      <Counts overview={overview} confirmedCount={confirmed.length} weakCount={weak.length} />
       {overview.audienceProfile === null ? null : <Audience profile={overview.audienceProfile} />}
       {empty ? null : <PainPoints sessionId={sessionId} entries={confirmed} preliminary={failed} />}
+      <WeakSignals sessionId={sessionId} painPoints={weak.map((entry) => entry.painPoint)} />
       <Limitations limitations={overview.limitations} />
       <Navigation sessionId={sessionId} />
       <p className="results-audit-disclaimer">{AUDIT_DISCLAIMER}</p>

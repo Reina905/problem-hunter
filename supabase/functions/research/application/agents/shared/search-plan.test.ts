@@ -72,7 +72,7 @@ describe("truncatePlan web retention", () => {
   });
 
   it("returns the whole plan when the limit covers it and nothing for zero", () => {
-    expect(truncatePlan(SEARCH_PLANS.pain_validation, 9)).toHaveLength(2);
+    expect(truncatePlan(SEARCH_PLANS.pain_validation, 9)).toHaveLength(4);
     expect(truncatePlan(SEARCH_PLANS.pain_validation, 0)).toEqual([]);
   });
 });
@@ -82,7 +82,52 @@ describe("resolvePlan", () => {
     const plan = resolvePlan("market_research", ["en", "es"], 6);
     expect(plan.map((e) => e.language)).toEqual(["en", "es", "en", "es", "en", "es"]);
     expect(plan.filter((e) => e.depth === "advanced")).toHaveLength(2);
-    expect(resolvePlan("pain_discovery", ["en"], 6).every((e) => e.depth === "basic")).toBe(true);
+    expect(resolvePlan("pain_validation", ["en"], 4).every((e) => e.depth === "basic")).toBe(true);
+  });
+  it("orders the validation plan with first-person Source_Types first", () => {
+    expect(resolvePlan("pain_validation", ["en"], 4).map((e) => e.sourceType)).toEqual([
+      "community",
+      "tech_community",
+      "web",
+      "reviews",
+    ]);
+    // A small allotment keeps the first-person entries, one per type.
+    expect(resolvePlan("pain_validation", ["en"], 2).map((e) => e.sourceType)).toEqual([
+      "community",
+      "tech_community",
+    ]);
+  });
+  it("gives only the pain_discovery community entries `advanced` depth", () => {
+    const plan = resolvePlan("pain_discovery", ["en"], 6);
+    expect(plan.map((e) => [e.sourceType, e.depth])).toEqual([
+      ["community", "advanced"],
+      ["tech_community", "basic"],
+      ["developer_issues", "basic"],
+      ["web", "basic"],
+      ["community", "advanced"],
+      ["web", "basic"],
+    ]);
+  });
+  it("keeps the pain_discovery depth deterministic when the plan is truncated", () => {
+    const small = resolvePlan("pain_discovery", ["en"], 4);
+    expect(small.map((e) => [e.sourceType, e.depth])).toEqual([
+      ["community", "advanced"],
+      ["tech_community", "basic"],
+      ["developer_issues", "basic"],
+      ["web", "basic"],
+    ]);
+    expect(resolvePlan("pain_discovery", ["en"], 4)).toEqual(small);
+    expect(resolvePlan("pain_discovery", ["en"], 0)).toEqual([]);
+  });
+  it("leaves every other stage `basic` apart from market_research", () => {
+    for (const stage of [
+      "audience_research",
+      "pain_validation",
+      "market_gap_analysis",
+      "evidence_audit",
+    ] as const) {
+      expect(resolvePlan(stage, ["en"], 24).every((e) => e.depth === "basic")).toBe(true);
+    }
   });
 });
 
@@ -123,8 +168,25 @@ describe("executePlan", () => {
       languages: ["es"],
       topicFor: () => "x",
     });
-    expect(calls.map((c) => c.sourceType)).toEqual(["reviews", "web"]);
+    expect(calls.map((c) => c.sourceType)).toEqual(["community", "tech_community"]);
     expect(out.stoppedBy).toBeNull();
+  });
+  it("sends `advanced` depth only for the pain_discovery community queries", async () => {
+    const { runtime, calls, search } = setup({ queries: 6, sources: 60 });
+    await executePlan({ search }, runtime, {
+      stage: "pain_discovery",
+      region: "Chile",
+      languages: ["es"],
+      topicFor: () => "x",
+    });
+    expect(calls.map((c) => [c.sourceType, c.searchDepth])).toEqual([
+      ["community", "advanced"],
+      ["tech_community", "basic"],
+      ["developer_issues", "basic"],
+      ["web", "basic"],
+      ["community", "advanced"],
+      ["web", "basic"],
+    ]);
   });
 });
 
