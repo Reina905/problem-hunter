@@ -1,0 +1,395 @@
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-body);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+}
+
+h1 {
+  font-size: var(--text-hero);
+  letter-spacing: var(--tracking-hero);
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: var(--text-title);
+}
+
+h3 {
+  font-size: var(--text-body);
+}
+
+p {
+  margin: 0;
+}
+
+small {
+  font-size: var(--text-small);
+}
+
+a {
+  color: var(--color-accent-text);
+  text-underline-offset: 0.2em;
+  transition: color var(--duration-color) var(--ease-color);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+main:focus {
+  outline: none;
+}
+
+/* Focus ring (DD15, Requirement 4.7) */
+:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-outline-offset);
+  box-shadow: var(--focus-halo);
+}
+
+/* Reveal: the armed state exists only after the hook attaches and only when motion is allowed. */
+.reveal-armed {
+  opacity: 0;
+  transform: translateY(0.55em);
+}
+
+.reveal-in {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--duration-reveal) var(--ease-out-expo),
+    transform var(--duration-reveal) var(--ease-out-expo);
+}
+
+/* Hero words: --word-index is a constant set by the code. */
+.hero-word {
+  display: inline-block;
+  animation: hero-word-in var(--duration-reveal) var(--ease-out-expo) both;
+  animation-delay: calc(var(--word-index, 0) * 60ms);
+}
+
+@keyframes hero-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.55em) rotateX(45deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Seam draw: the path length is normalised with pathLength="1" on the element. */
+.seam {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--duration-move) var(--ease-out-expo);
+}
+
+.seam[data-drawing="true"] {
+  stroke-dashoffset: 1;
+}
+
+/* Visual polish classes (Requirement 46, DD35). Components compose them and add only layout. */
+.depth {
+  background: var(--gradient-surface);
+  border: var(--border-hairline);
+  box-shadow: var(--shadow-card), var(--shadow-inset);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .depth {
+    padding: var(--space-5);
+  }
+}
+
+/* A focused panel keeps the shared halo (Requirement 4.7) on top of its layers. */
+.depth:focus-visible {
+  box-shadow: var(--focus-halo), var(--shadow-card), var(--shadow-inset);
+}
+
+.depth-lift {
+  transition:
+    transform var(--duration-move) var(--ease-out-expo),
+    box-shadow var(--duration-move) var(--ease-out-expo),
+    border-color var(--duration-color) var(--ease-color);
+}
+
+.depth-lift:hover,
+.depth-lift:focus-within {
+  transform: translateY(var(--lift-card));
+  box-shadow: var(--shadow-card-hover), var(--shadow-inset);
+}
+
+.depth-lift:focus-visible {
+  box-shadow: var(--focus-halo), var(--shadow-card-hover), var(--shadow-inset);
+}
+
+.depth-lift:hover .see-more .arrow,
+.depth-lift:focus-within .see-more .arrow {
+  transform: translateX(3px);
+}
+
+.see-more .arrow {
+  display: inline-block;
+  transition: transform var(--duration-move) var(--ease-out-expo);
+}
+
+.wash {
+  background: var(--gradient-wash);
+}
+
+.press {
+  transition:
+    transform var(--duration-color) var(--ease-color),
+    color var(--duration-color) var(--ease-color),
+    background-color var(--duration-color) var(--ease-color),
+    border-color var(--duration-color) var(--ease-color),
+    box-shadow var(--duration-color) var(--ease-color);
+}
+
+button.press:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+  transition-duration: 120ms;
+}
+
+.control {
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-control);
+  transition:
+    color var(--duration-color) var(--ease-color),
+    background-color var(--duration-color) var(--ease-color),
+    border-color var(--duration-color) var(--ease-color),
+    box-shadow var(--duration-color) var(--ease-color);
+}
+
+.control::placeholder {
+  color: var(--color-placeholder);
+}
+
+.control:hover {
+  border-color: var(--color-ink-muted);
+}
+
+.control:focus-visible {
+  border-color: var(--color-accent);
+}
+
+.control[aria-invalid="true"] {
+  border-color: var(--color-ink);
+  border-width: 2px;
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-tint) 0%,
+    var(--color-surface) 50%,
+    var(--color-surface-tint) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  /* Polish classes: no transform or animation; color, background, border, and shadow changes only. */
+  .depth-lift,
+  .press,
+  .control {
+    transition-property: color, background-color, border-color, box-shadow !important;
+    transition-duration: min(var(--duration-color), 180ms) !important;
+  }
+
+  .depth-lift:hover,
+  .depth-lift:focus-within {
+    transform: none;
+  }
+
+  .depth-lift:hover .see-more .arrow,
+  .depth-lift:focus-within .see-more .arrow {
+    transform: none;
+  }
+
+  .see-more .arrow {
+    transition: none !important;
+  }
+
+  button.press:active:not(:disabled) {
+    transform: none;
+  }
+
+  .skeleton {
+    animation: none;
+    background: var(--color-surface-tint);
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: min(var(--duration-color), 180ms) !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal-armed {
+    opacity: 1;
+    transform: none;
+  }
+
+  .hero-word {
+    opacity: 1;
+    transform: none;
+  }
+
+  .seam,
+  .seam[data-drawing="true"] {
+    stroke-dashoffset: 0;
+    transition: none !important;
+  }
+}
+/* Landing-style page header band and content card, shared by Discover and Library. */
+.page-shell {
+  width: min(1240px, 100% - 2 * var(--space-3));
+  margin: var(--space-4) auto var(--space-9);
+}
+.page-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-9) var(--space-4) calc(var(--space-9) + var(--space-7));
+  border-radius: var(--radius-card-xl);
+  background: var(--gradient-hero);
+  color: var(--color-vivid-ink);
+  text-align: center;
+  box-shadow: var(--shadow-vivid);
+}
+.page-hero h1 {
+  margin: 0;
+  color: var(--color-vivid-ink);
+  font-size: clamp(36px, 1.2rem + 4vw, 64px);
+  letter-spacing: var(--tracking-hero);
+  line-height: var(--leading-heading);
+}
+.page-hero p {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--color-vivid-ink-muted);
+  font-size: 18px;
+}
+.page-eyebrow {
+  padding: 6px 14px;
+  border: 1px solid var(--color-vivid-chip-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-vivid-chip);
+  font-size: var(--text-label);
+}
+.page-card {
+  position: relative;
+  width: min(720px, 100% - 2 * var(--space-4));
+  margin: calc(-1 * var(--space-9)) auto 0;
+  padding: var(--space-6);
+  border-radius: var(--radius-card-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-vivid);
+}
+.page-card-wide {
+  width: min(1040px, 100% - 2 * var(--space-4));
+}
+/* Validation feedback: every field error and form error is red, with an icon-free text label. */
+.field-error,
+p[id$="-error"],
+.form-error,
+.discover-form > p[role="alert"],
+.discover-failure {
+  color: var(--color-danger);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+.field-error,
+p[id$="-error"] {
+  margin: var(--space-1) 0 0;
+}
+.form-error,
+.discover-form > p[role="alert"],
+.discover-failure {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-inner);
+  background: var(--color-danger-tint);
+}
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+[role="combobox"][aria-invalid="true"] {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 1px var(--color-danger);
+}

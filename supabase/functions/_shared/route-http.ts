@@ -265,6 +265,53 @@ export async function resolvePrincipal(
   return { ok: true, principal: { kind: "anonymous", anonymousCredential: credential } };
 }
 
+/** Response headers a browser may read on download and limit responses. */
+export const EXPOSED_HEADERS = "Content-Disposition, Retry-After";
+
+/** Status of the codes the application spec adds; every other code falls back. */
+const APPLICATION_STATUS_BY_CODE: Readonly<Record<string, number>> = {
+  RESEARCH_NOT_COMPLETE: 409,
+  PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  METHOD_NOT_ALLOWED: 405,
+  ANONYMOUS_ACCESS_EXPIRED: 401,
+};
+
+export function statusForApplicationErrorCode(code: string): number {
+  return Object.hasOwn(APPLICATION_STATUS_BY_CODE, code)
+    ? (APPLICATION_STATUS_BY_CODE[code] as number)
+    : statusForErrorCode(code);
+}
+
+/**
+ * A binary document response with the same CORS rule as `jsonResponse` (allow-listed origins
+ * only, never a wildcard) plus the headers a browser needs to save the download. `filename`
+ * must be a generated safe name (`<slug>.md` or `<slug>.zip`).
+ */
+export function binaryResponse(
+  body: Uint8Array,
+  contentType: string,
+  filename: string,
+  req: Request,
+  allowedOrigins: readonly string[],
+  extraHeaders: Record<string, string> = {},
+): Response {
+  const origin = req.headers.get("origin");
+  const headers: Record<string, string> = {
+    "Content-Type": contentType,
+    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Length": String(body.byteLength),
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    Vary: "Origin",
+    "Access-Control-Expose-Headers": EXPOSED_HEADERS,
+  };
+  if (origin !== null && allowedOrigins.includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return new Response(body as BodyInit, { status: 200, headers: { ...headers, ...extraHeaders } });
+}
+
 /** One structured log entry per request. Never carries credentials, topics, or bodies. */
 export interface RouteLogEntry {
   readonly event: "route_request";

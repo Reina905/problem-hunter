@@ -1,0 +1,97 @@
+.library-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) 0;
+  text-align: center;
+}
+.library-signin h2 {
+  margin: 0;
+  font-size: 26px;
+}
+.library-signin p {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+.library-signin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.library-signin-primary,
+.library-signin-secondary,
+.library-page [role="tab"],
+.library-page .library-more {
+  min-height: var(--touch-target);
+  padding: 10px 22px;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--text-label);
+  cursor: pointer;
+}
+.library-signin-primary {
+  border: 0;
+  background: var(--gradient-hero);
+  color: var(--color-vivid-ink);
+  font-weight: var(--weight-medium);
+}
+.library-signin-secondary {
+  border: 1px solid var(--color-border-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.library-page [role="tablist"] {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-tint);
+}
+.library-page [role="tab"] {
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+}
+.library-page [role="tab"][aria-selected="true"] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-card);
+}
+.library-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-card);
+  transition:
+    transform 180ms var(--ease-out-expo),
+    box-shadow 180ms var(--ease-color);
+}
+.library-entry:hover {
+  transform: translateY(var(--lift-card));
+  box-shadow: var(--shadow-card-hover);
+}
+.library-entry a {
+  color: var(--color-ink);
+  font-weight: var(--weight-medium);
+  font-size: 17px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .library-entry:hover {
+    transform: none;
+  }
+}

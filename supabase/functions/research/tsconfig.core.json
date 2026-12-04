@@ -3,6 +3,7 @@
   "compilerOptions": {
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "lib": ["ES2022", "DOM"],
     "types": [],
     "paths": {
       "@problem-hunter/contracts": ["../../../packages/contracts/src/index.ts"]

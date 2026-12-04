@@ -202,7 +202,7 @@ The application follows four steps. Visual quality is a product requirement: the
 
 1. **Home.** Explains the product and the problems it solves in an attractive, visual way. It must not show invented statistics, testimonials, or user counts.
 2. **Discover a Problem.** A form with Region, Audience, and Languages (required) and Industry (optional). The user never chooses a research scope or information sources: the system always uses the default scope and selects the sources. Submitting it starts the research without registration.
-3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, sources found, and sources reused from the cache. Realtime status updates drive it.
+3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, sources found, and sources reused from the cache. Registered users receive Supabase Realtime updates. Anonymous visitors have no Realtime channel and receive the same progress by polling `research-status` every 2 to 3 seconds.
 4. **Results.** Each discovered pain point appears with its opportunity or opportunities (one pain point may have several). Each opportunity card shows a short description and a "See more" action that opens the full opportunity.
 
 ### Opportunity Presentation

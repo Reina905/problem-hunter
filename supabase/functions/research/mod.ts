@@ -300,3 +300,46 @@ export {
   OpportunityGenerationOutputSchema,
 } from "./application/agents/opportunity-architect/schemas.ts";
 export { ClaimJudgmentsOutputSchema } from "./application/agents/evidence-auditor/schemas.ts";
+// Application: export and library ports (types only), settings, use-case factories, owner resolver, cursor
+export { EXPORT_KINDS } from "./application/ports/export-limiter.ts";
+export type {
+  ExportKind,
+  ExportLimiter,
+  ExportUsageDecision,
+  ExportUsageRequest,
+} from "./application/ports/export-limiter.ts";
+export type {
+  LibraryPosition,
+  LibraryQuery,
+  LibraryRows,
+  ResearchLibraryReader,
+} from "./application/ports/research-library-reader.ts";
+export {
+  EXPORT_MAX_BYTES_CEILING,
+  toApplicationSettings,
+} from "./application/application-settings.ts";
+export type { ApplicationSettings } from "./application/application-settings.ts";
+export { makeExportOwnerResolver } from "./application/export-owner.ts";
+export type { ExportOwnerResolverDeps } from "./application/export-owner.ts";
+export { decodeLibraryCursor, encodeLibraryCursor } from "./application/library-cursor.ts";
+export {
+  ExportLimitExceededError,
+  makeExportOpportunity,
+} from "./application/use-cases/export-opportunity.ts";
+export type {
+  ExportDocument,
+  ExportOpportunity,
+  ExportOpportunityDeps,
+} from "./application/use-cases/export-opportunity.ts";
+export { makeListResearchLibrary } from "./application/use-cases/list-research-library.ts";
+export type {
+  ListResearchLibraryDeps,
+  ListResearchLibraryInput,
+} from "./application/use-cases/list-research-library.ts";
+export { opportunitySlug } from "./domain/export/opportunity-slug.ts";
+// Application routes: composition root
+export { makeApplicationComposition } from "./infra/application-composition.ts";
+export type {
+  ApplicationComposition,
+  ApplicationCompositionOptions,
+} from "./infra/application-composition.ts";

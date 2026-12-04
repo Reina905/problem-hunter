@@ -105,9 +105,10 @@ The project will be developed through seven focused specifications. Each Spec re
 
 **Covers:**
 
+- Design system and theming: a light and a dark theme, design tokens, typography, motion, and a navigation bar, inspired by kerny.io, with reduced-motion support and accessible contrast in both themes.
 - Landing Page (home): visual explanation of the product and the problems it solves.
 - Research Configuration ("Discover a Problem": region, audience, languages, optional industry; the default scope and the sources are chosen by the system, never by the user).
-- Research Progress Dashboard (visual agent progress experience covering all eight research stages).
+- Research Progress Dashboard (visual agent progress experience covering all eight research stages). Registered users receive Supabase Realtime updates; anonymous visitors poll `research-status` every 2 to 3 seconds.
 - Research Results Dashboard.
 - Pain Point Explorer.
 - Market Intelligence Explorer.
@@ -117,10 +118,10 @@ The project will be developed through seven focused specifications. Each Spec re
 - Product Specification Generator.
 - Save and build actions: save (register or download the opportunity file) and "Create with Kiro" (ZIP download).
 - Kiro Spec Export: export an opportunity as `.kiro/specs/<slug>/` (requirements.md, design.md, tasks.md) with evidence references preserved.
-- Export functionality (visitors and registered users, subject to usage limits).
-- Edge Function routes `research-save`, `generate-specification`, and `export-kiro-spec`.
+- Export functionality (visitors and registered users). This spec owns the export usage limits; Spec 07 verifies them.
+- Edge Function routes `research-save`, `research-library`, `generate-specification`, and `export-kiro-spec`.
 - Optional authentication experience.
-- Personal Research Library.
+- Personal Research Library (reads the `research-library` route).
 
 **Expected outcome:** A polished, intuitive application through which visitors and registered users can conduct research, explore results, inspect evidence, and generate product specifications.
 

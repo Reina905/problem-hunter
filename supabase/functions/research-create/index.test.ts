@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { ResearchCreateResponseSchema } from "@problem-hunter/contracts";
 import { makeTestHarness, VALID_CONFIGURATION_INPUT } from "../research/testing/test-harness.ts";
 import type { RouteLogEntry } from "../_shared/route-http.ts";
 import { makeResearchCreateHandler, MAX_BODY_BYTES } from "./index.ts";
@@ -283,6 +284,36 @@ describe("research-create", () => {
       expect(response.status).toBe(429);
       expect(Object.keys(await response.json()).sort()).toEqual(["code", "message"]);
     });
+  });
+});
+
+describe("research-create anonymousExpiresAt", () => {
+  it("returns an ISO 8601 UTC expiry for an anonymous response that validates", async () => {
+    const { handler } = setup();
+    const response = await handler(post(VALID_CONFIGURATION_INPUT));
+    expect(response.status).toBe(201);
+    const body = await response.json();
+    expect(body.anonymousExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(new Date(body.anonymousExpiresAt).toISOString()).toBe(body.anonymousExpiresAt);
+    expect(ResearchCreateResponseSchema.safeParse(body).success).toBe(true);
+  });
+
+  it("returns the expiry for an anonymous caller using the project key", async () => {
+    const { handler } = setup();
+    const response = await handler(
+      post(VALID_CONFIGURATION_INPUT, { authorization: `Bearer ${ANON_KEY}` }),
+    );
+    expect((await response.json()).anonymousExpiresAt).toEqual(expect.any(String));
+  });
+
+  it("omits the expiry for a registered user and still validates", async () => {
+    const { handler } = setup();
+    const response = await handler(
+      post(VALID_CONFIGURATION_INPUT, { authorization: `Bearer ${USER_TOKEN}` }),
+    );
+    const body = await response.json();
+    expect(body).not.toHaveProperty("anonymousExpiresAt");
+    expect(ResearchCreateResponseSchema.safeParse(body).success).toBe(true);
   });
 });
 

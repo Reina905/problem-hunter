@@ -68,13 +68,16 @@ runLLMProviderContractSuite((script: LLMContractScript) => {
           invalidResponseBody: fixture("gemini-schema-mismatch"),
           contentBlockedBody: fixture("gemini-blocked"),
         });
-  const fake = createFakeHttpClient([step]);
+  // The adapter retries 503 and 429 twice, so those answers are scripted three times.
+  const retried =
+    script.kind === "failure" && ["UNAVAILABLE", "RATE_LIMITED"].includes(script.code);
+  const fake = createFakeHttpClient(retried ? [step, step, step] : [step]);
   const guarded = createGuardedHttpClient(fake.client, {
     timeoutMs: CONTRACT_TIMEOUT_MS,
     maxResponseBytes: CONTRACT_MAX_RESPONSE_BYTES,
   });
   return {
-    provider: makeGeminiAdapter(CONFIG, guarded),
+    provider: makeGeminiAdapter(CONFIG, guarded, { sleep: () => Promise.resolve() }),
     credentials: [API_KEY],
     outboundCallCount: () => fake.requests.length,
   };

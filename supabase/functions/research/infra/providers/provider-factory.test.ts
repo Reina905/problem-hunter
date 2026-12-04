@@ -23,12 +23,12 @@ function recordingClient(requests: Recorded[]): HttpClient {
   return (url, init) => {
     requests.push({ url, headers: { ...(init?.headers as Record<string, string> | undefined) } });
     return Promise.resolve(
-      new Response("{}", { status: 500, headers: { "content-type": "application/json" } }),
+      new Response("{}", { status: 400, headers: { "content-type": "application/json" } }),
     );
   };
 }
 
-/** Runs one call per port; each is expected to fail on the scripted 500. */
+/** Runs one call per port; each is expected to fail on the scripted 400 (a status no adapter retries). */
 async function callEveryPort(factory: ReturnType<typeof makeProviderFactory>): Promise<void> {
   const calls = [
     factory.llm.generate({

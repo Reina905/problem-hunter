@@ -86,6 +86,15 @@ Deno.test("mod.ts exposes the use case factories, errorMapper, and default imple
     "makeBudgetEnforcer",
     "makeAgentHandlers",
     "makeEvidenceAuditHandler",
+    "makeExportOpportunity",
+    "makeListResearchLibrary",
+    "ExportLimitExceededError",
+    "makeExportOwnerResolver",
+    "toApplicationSettings",
+    "encodeLibraryCursor",
+    "decodeLibraryCursor",
+    "makeApplicationComposition",
+    "opportunitySlug",
   ] as const;
   const exported = core as Record<string, unknown>;
   for (const name of expected) {
@@ -165,6 +174,9 @@ Deno.test(
       "20261205000100_evidence_opportunities_invariants.sql",
       "20261205000200_evidence_opportunities_functions.sql",
       "20261205000300_evidence_opportunities_store_functions.sql",
+      // Application (Spec 06) migrations.
+      "20261206000000_application_export_usage.sql",
+      "20261206000100_application_library.sql",
     ];
     assert(
       names.length === existing.length && existing.every((n) => names.includes(n)),
@@ -216,7 +228,14 @@ Deno.test(
     const allowed: Record<string, readonly string[]> = {
       "package.json": [],
       "packages/contracts/package.json": ["zod"],
-      "apps/web/package.json": ["@problem-hunter/contracts", "next", "react", "react-dom"],
+      "apps/web/package.json": [
+        "@problem-hunter/contracts",
+        "@supabase/supabase-js",
+        "lucide-react",
+        "next",
+        "react",
+        "react-dom",
+      ],
     };
     const found: string[] = [];
     for await (const file of walk(repoRoot, new Set(["node_modules", ".next", ".git"]))) {

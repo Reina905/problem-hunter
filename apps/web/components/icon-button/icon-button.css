@@ -1,0 +1,85 @@
+.icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-label);
+  cursor: pointer;
+  transition: color var(--duration-color) var(--ease-color);
+}
+.icon-button-label {
+  white-space: nowrap;
+}
+/* Visually hidden, still in the accessibility tree (clip, not display: none). */
+.icon-button[data-label-from="never"] .icon-button-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .icon-button[data-label-from="tablet-up"] .icon-button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.icon-button-tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 60;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-inverse-surface);
+  color: var(--color-on-inverse);
+  font-size: var(--text-small);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-color) var(--ease-color);
+}
+.icon-button:hover .icon-button-tooltip,
+.icon-button:focus-visible .icon-button-tooltip {
+  opacity: 1;
+}
+.icon-button[data-dismissed="true"] .icon-button-tooltip {
+  opacity: 0;
+}
+/* The visible label already names the control on tablet and up. */
+@media (min-width: 768px) {
+  .icon-button[data-label-from="always"] .icon-button-tooltip,
+  .icon-button[data-label-from="tablet-up"] .icon-button-tooltip {
+    display: none;
+  }
+}
+.icon-button[data-label-from="always"] .icon-button-tooltip {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-button-tooltip {
+    transform: translateX(-50%);
+    transition: opacity var(--duration-color) linear;
+  }
+}

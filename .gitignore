@@ -23,3 +23,7 @@ supabase/.temp/
 
 # pnpm
 .pnpm-store/
+
+# Playwright output
+test-results/
+playwright-report/

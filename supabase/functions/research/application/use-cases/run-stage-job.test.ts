@@ -9,6 +9,7 @@ import {
   makeSlowHandler,
 } from "../../testing/test-stage-handlers.ts";
 import { BudgetExceededError } from "../budget-enforcer.ts";
+import { ProviderError } from "../provider-error.ts";
 import type { HandlerRegistry } from "../handler-registry.ts";
 import type { StageAbortSignal, StageContext, StageHandler } from "../ports/stage-handler.ts";
 import type { ResearchStage } from "../ports/stage-scheduler.ts";
@@ -321,5 +322,73 @@ describe("makeRunStageJob", () => {
         stage: "pain_discovery",
       },
     ]);
+  });
+});
+
+describe("makeRunStageJob failure logging", () => {
+  const throwing = (error: unknown): StageHandler => ({
+    stage: "audience_research",
+    agentType: "pain_hunter",
+    execute: () => Promise.reject(error),
+  });
+
+  it("logs the provider, code, and operation of a ProviderError without its message", async () => {
+    const error = new ProviderError({
+      code: "INVALID_REQUEST",
+      provider: "gemini",
+      operation: "generate",
+      cause: new Error("SECRET-PROVIDER-DETAIL key=abc"),
+    });
+    const t = await setup({
+      sessionStatus: "audience_research",
+      stage: "audience_research",
+      handler: throwing(error),
+    });
+    await t.run(t.input);
+    const entry = t.logs.find((log) => log.event === "stage_attempt_failed");
+    expect(entry).toMatchObject({
+      event: "stage_attempt_failed",
+      stage: "audience_research",
+      attempt: 1,
+      // A rejected request is not a provider outage: it is stored as an internal error.
+      errorCode: "STAGE_INTERNAL_ERROR",
+      errorClass: "ProviderError",
+      provider: "gemini",
+      providerCode: "INVALID_REQUEST",
+      providerOperation: "generate",
+      decision: "fail",
+    });
+    expect(JSON.stringify(t.logs)).not.toContain("SECRET-PROVIDER-DETAIL");
+  });
+
+  it("logs the class name of an unexpected error, never its message", async () => {
+    class SchemaMismatch extends Error {
+      override name = "SchemaMismatch";
+    }
+    const t = await setup({
+      sessionStatus: "audience_research",
+      stage: "audience_research",
+      handler: throwing(new SchemaMismatch("SECRET-MESSAGE with user data")),
+    });
+    await t.run(t.input);
+    const entry = t.logs.find((log) => log.event === "stage_attempt_failed");
+    expect(entry).toMatchObject({
+      errorCode: "STAGE_INTERNAL_ERROR",
+      errorClass: "SchemaMismatch",
+      decision: "retry",
+    });
+    expect(JSON.stringify(t.logs)).not.toContain("SECRET-MESSAGE");
+  });
+
+  it("logs a missing handler", async () => {
+    const t = await setup({
+      sessionStatus: "audience_research",
+      stage: "audience_research",
+      handler: null,
+    });
+    await t.run(t.input);
+    expect(t.logs).toContainEqual(
+      expect.objectContaining({ event: "stage_attempt_failed", errorClass: "MissingStageHandler" }),
+    );
   });
 });

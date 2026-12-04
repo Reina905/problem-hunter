@@ -257,7 +257,9 @@ if (import.meta.main) {
   Deno.serve((req) => {
     try {
       handler ??= makeResearchWorkerHandler(
-        makePipelineComposition(Deno.env.toObject(), (url, init) => fetch(url, init)),
+        makePipelineComposition(Deno.env.toObject(), (url, init) => fetch(url, init), {
+          withAgentHandlers: true,
+        }),
       );
     } catch {
       // Misconfiguration is reported without detail; names are logged by the composition root.

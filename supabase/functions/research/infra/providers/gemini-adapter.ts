@@ -13,6 +13,56 @@ import { classifyHttpFailure } from "./http-status-classifier.ts";
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const OPERATION = "generate";
 const MAX_BOUNDARY_ATTEMPTS = 10;
+/** Extra requests after a 503 or 429. Both fail fast, so the retries fit the stage budget. */
+const MAX_TRANSIENT_RETRIES = 2;
+const TRANSIENT_RETRY_BASE_DELAY_MS = 1000;
+/** Longest Retry-After hint honored in-call; a longer wait is left to the stage retry. */
+const TRANSIENT_RETRY_MAX_DELAY_MS = 5000;
+
+/**
+ * JSON Schema keywords removed before the Output_Schema is sent to Gemini. Length, size, and
+ * range limits make Gemini reject the schema as too complex to serve, so only the structure
+ * (types, required fields, allowed values) is sent. The full Zod schema still validates every
+ * response after it arrives.
+ */
+const UNSENT_SCHEMA_KEYWORDS = new Set([
+  "$schema",
+  "$id",
+  "minLength",
+  "maxLength",
+  "pattern",
+  "format",
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "minItems",
+  "maxItems",
+  "additionalProperties",
+  "default",
+  "examples",
+]);
+
+function stripSchemaLimits(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripSchemaLimits);
+  if (node !== null && typeof node === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (!UNSENT_SCHEMA_KEYWORDS.has(key)) out[key] = stripSchemaLimits(value);
+    }
+    return out;
+  }
+  return node;
+}
+
+/** The structural response schema for Gemini, or undefined when it cannot be derived. */
+export function toGeminiResponseSchema(schema: z.ZodType): unknown {
+  try {
+    return stripSchemaLimits(z.toJSONSchema(schema, { unrepresentable: "any" }));
+  } catch {
+    return undefined;
+  }
+}
 
 /** Fixed rule appended to the trusted system instruction (Requirement 8.5). */
 const FIXED_DATA_RULE =
@@ -52,6 +102,8 @@ export const GeminiGenerateResponseSchema = z.object({
 export interface GeminiAdapterOptions {
   /** Returns a fresh boundary token of at least 128 bits. Injectable so tests can force collisions. */
   readonly generateBoundaryToken?: () => string;
+  /** Waits between transient retries. Injectable so tests do not sleep. */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 type GuardedClient = ReturnType<typeof createGuardedHttpClient>;
@@ -76,6 +128,7 @@ export function makeGeminiAdapter(
   options: GeminiAdapterOptions = {},
 ): LLMProvider {
   const generateBoundaryToken = options.generateBoundaryToken ?? randomBoundaryToken;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
   return {
     async generate<T>(request: LLMRequest<T>): Promise<LLMResponse<T>> {
@@ -105,8 +158,16 @@ export function makeGeminiAdapter(
       const generationConfig: Record<string, unknown> = {
         responseMimeType: "application/json",
       };
+      // Without the schema Gemini invents its own field names and every response fails validation.
+      const responseJsonSchema = toGeminiResponseSchema(request.outputSchema);
+      if (responseJsonSchema !== undefined)
+        generationConfig.responseJsonSchema = responseJsonSchema;
       if (temperature !== undefined) generationConfig.temperature = temperature;
       if (maxOutputTokens !== undefined) generationConfig.maxOutputTokens = maxOutputTokens;
+      // Structured extraction gains little from long reasoning, which dominates latency.
+      if (config.llm.thinkingLevel !== undefined) {
+        generationConfig.thinkingConfig = { thinkingLevel: config.llm.thinkingLevel };
+      }
 
       // Model comes from configuration only; the credential travels only in the header.
       const url = `${GEMINI_BASE_URL}/${encodeURIComponent(config.llm.model)}:generateContent`;
@@ -123,20 +184,32 @@ export function makeGeminiAdapter(
         generationConfig,
       };
 
-      const result = await guardedClient.requestJson(
-        url,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-goog-api-key": config.llm.apiKey,
+      const send = () =>
+        guardedClient.requestJson(
+          url,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-goog-api-key": config.llm.apiKey,
+            },
+            body: JSON.stringify(body),
           },
-          body: JSON.stringify(body),
-        },
-        "gemini",
-        OPERATION,
-      );
-
+          "gemini",
+          OPERATION,
+        );
+      let result = await send();
+      // Only 503 and 429 are retried here: they answer immediately. A timeout is not retried,
+      // because a second full wait would exceed the stage time budget.
+      for (let retry = 0; retry < MAX_TRANSIENT_RETRIES; retry += 1) {
+        if (result.status < 400) break;
+        const failure = classifyHttpFailure(result.status, result.headers);
+        if (failure.code !== "UNAVAILABLE" && failure.code !== "RATE_LIMITED") break;
+        const hintMs = (failure.retryAfterSeconds ?? 0) * 1000;
+        if (hintMs > TRANSIENT_RETRY_MAX_DELAY_MS) break;
+        await sleep(Math.max(hintMs, TRANSIENT_RETRY_BASE_DELAY_MS * 2 ** retry));
+        result = await send();
+      }
       if (result.status < 200 || result.status >= 300) {
         const failure = classifyHttpFailure(result.status, result.headers);
         throw new ProviderError({
@@ -148,7 +221,6 @@ export function makeGeminiAdapter(
             : { retryAfterSeconds: failure.retryAfterSeconds }),
         });
       }
-
       const parsedResponse = GeminiGenerateResponseSchema.safeParse(result.json);
       if (!parsedResponse.success) {
         throw new ProviderError({

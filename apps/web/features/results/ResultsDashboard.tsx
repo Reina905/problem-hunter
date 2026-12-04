@@ -1,0 +1,352 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import Link from "next/link";
+import type { ProgressView, ResultsOverview } from "@problem-hunter/contracts";
+import { KindMarker } from "../../components/labels/KindMarker";
+import { Legend } from "../../components/labels/Legend";
+import { ViewState } from "../../components/view-state/ViewState";
+import { useApiResource } from "../../hooks/use-api-resource";
+import type { ApiClient } from "../../lib/api-client";
+import type { HintStore } from "../../lib/hint-store";
+import { useAuth } from "../auth/AuthProvider";
+import { OpportunityCard } from "../opportunities/OpportunityCard";
+import { failedStageName, isActiveStatus } from "../progress/progress-model.ts";
+import type { ResultsResponse } from "../progress/ProgressExperience";
+import { requestWithSessionIdentity } from "../research-session/session-identity.ts";
+import { limitationMessage } from "./limitation-messages.ts";
+import {
+  AUDIT_DISCLAIMER,
+  EXPLORER_LINKS,
+  INSUFFICIENT_EVIDENCE_EXPLANATION,
+  INSUFFICIENT_EVIDENCE_TITLE,
+  UNAVAILABLE_EXPLANATION,
+  UNAVAILABLE_TITLE,
+  VALIDATION_STATUS_TEXT,
+  claimCountRows,
+  configurationRows,
+  countRows,
+  explorerHref,
+  hasPersistedFindings,
+  limitationStageName,
+  observedFrequencyText,
+  painPointHref,
+  painPointSourcesHref,
+  stoppedEarlyBanner,
+} from "./results-model.ts";
+
+export interface ResultsDashboardProps {
+  readonly sessionId: string;
+  readonly api: Pick<ApiClient, "getResults">;
+  readonly hints: HintStore;
+  /** The Progress_View of `research-status`; names the stage that failed. */
+  readonly progress: ProgressView | null;
+  /**
+   * The `research-results` response the Progress_Experience requested on the
+   * change to a terminal status. When present the dashboard does not repeat
+   * that request (Requirement 13.12). Only a retry sends a new one.
+   */
+  readonly initialResponse?: ResultsResponse;
+}
+
+const LEVEL_TEXT = { low: "Low", medium: "Medium", high: "High" } as const;
+
+const START_NEW_RESEARCH = { label: "Start a new research", href: "/discover" } as const;
+
+function Configuration({ overview }: { readonly overview: ResultsOverview }) {
+  return (
+    <section className="results-configuration" aria-label="Research configuration">
+      <h2>Research configuration</h2>
+      <dl>
+        {configurationRows(overview.session.configuration).map((row) => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd dir="auto">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Counts({ overview }: { readonly overview: ResultsOverview }) {
+  return (
+    <section className="results-counts" aria-label="Counts">
+      <h2>What was found</h2>
+      <dl>
+        {countRows(overview.counts).map((row) => (
+          <div key={row.label}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3>Claims by audit status</h3>
+      <dl>
+        {claimCountRows(overview.counts).map((row) => (
+          <div key={row.status}>
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Audience({
+  profile,
+}: {
+  readonly profile: NonNullable<ResultsOverview["audienceProfile"]>;
+}) {
+  return (
+    <section className="results-audience" aria-label="Audience profile">
+      <h2>Audience profile</h2>
+      <p>
+        <KindMarker kind="interpretation" /> <span>AI-synthesized</span>
+      </p>
+      {profile.builtWithoutEvidence ? (
+        <p>This profile was built without supporting evidence.</p>
+      ) : null}
+      <p dir="auto">{profile.summary}</p>
+      {profile.segments.length > 0 ? (
+        <>
+          <h3>Segments</h3>
+          <ul>
+            {profile.segments.map((segment, index) => (
+              <li key={`${index}-${segment}`} dir="auto">
+                {segment}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {profile.communities.length > 0 ? (
+        <>
+          <h3>Communities</h3>
+          <ul>
+            {profile.communities.map((community, index) => (
+              <li key={`${index}-${community}`} dir="auto">
+                {community}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function PainPoints({
+  sessionId,
+  entries,
+  preliminary,
+}: {
+  readonly sessionId: string;
+  readonly entries: ResultsOverview["painPoints"];
+  readonly preliminary: boolean;
+}) {
+  return (
+    <section className="results-pain-points" aria-label="Pain points and opportunities">
+      <h2>Pain points and opportunities</h2>
+      {entries.map(({ painPoint, opportunities }) => (
+        <article
+          key={painPoint.painPointId}
+          className="results-pain-point"
+          aria-label={painPoint.title}
+        >
+          <h3 dir="auto">
+            <Link href={painPointHref(sessionId, painPoint.painPointId)}>{painPoint.title}</Link>
+          </h3>
+          <dl>
+            <div>
+              <dt>Observed frequency</dt>
+              <dd>
+                {observedFrequencyText(
+                  painPoint.observedFrequency,
+                  painPoint.independentSourceCount,
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Independent sources</dt>
+              <dd>{painPoint.independentSourceCount}</dd>
+            </div>
+            <div>
+              <dt>Confidence</dt>
+              <dd>{LEVEL_TEXT[painPoint.confidence.level]}</dd>
+            </div>
+            <div>
+              <dt>Validation status</dt>
+              <dd>{VALIDATION_STATUS_TEXT[painPoint.validationStatus]}</dd>
+            </div>
+          </dl>
+          <p>
+            <Link href={painPointSourcesHref(sessionId, painPoint.painPointId)}>
+              Sources<span className="visually-hidden">: {painPoint.title}</span>
+            </Link>
+          </p>
+          {opportunities.length === 0 ? (
+            <p>No opportunity was generated for this pain point.</p>
+          ) : (
+            <ul aria-label={`Opportunities for ${painPoint.title}`}>
+              {opportunities.map((card) => (
+                <li key={card.opportunityId}>
+                  <OpportunityCard sessionId={sessionId} card={card} preliminary={preliminary} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function Limitations({ limitations }: { readonly limitations: ResultsOverview["limitations"] }) {
+  if (limitations.length === 0) return null;
+  return (
+    <section className="results-limitations" aria-label="Research limitations">
+      <h2>Limitations of this research</h2>
+      <ul>
+        {limitations.map((limitation, index) => (
+          <li key={`${limitation.code}-${limitation.stage}-${index}`}>
+            {limitationMessage(limitation.code)} Stage: {limitationStageName(limitation.stage)}.
+            Count: {limitation.count}.
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Navigation({ sessionId }: { readonly sessionId: string }) {
+  return (
+    <nav className="results-navigation" aria-label="Explore this research">
+      <ul>
+        {EXPLORER_LINKS.map((link) => (
+          <li key={link.segment}>
+            <Link href={explorerHref(sessionId, link.segment)}>{link.label}</Link>
+          </li>
+        ))}
+        <li>
+          <a href="#legend">Legend</a>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+function Dashboard({
+  sessionId,
+  overview,
+  progress,
+}: {
+  readonly sessionId: string;
+  readonly overview: ResultsOverview;
+  readonly progress: ProgressView | null;
+}) {
+  const failed = overview.session.status === "failed";
+  const banner = failed
+    ? stoppedEarlyBanner(progress === null ? null : failedStageName(progress))
+    : null;
+
+  if (isActiveStatus(overview.session.status)) {
+    return (
+      <section className="session-gate-notice" aria-label="Research in progress">
+        <h2>Research in progress</h2>
+        <p>The research is still running, so there is nothing to explore here yet.</p>
+      </section>
+    );
+  }
+
+  if (failed && !hasPersistedFindings(overview)) {
+    return (
+      <ViewState
+        state="unavailable"
+        title="The research stopped early"
+        explanation={banner ?? ""}
+        next={START_NEW_RESEARCH}
+      />
+    );
+  }
+
+  const empty = !failed && overview.painPoints.length === 0;
+  return (
+    <div className="results-dashboard">
+      {banner === null ? null : (
+        <section role="status" className="results-partial-banner" aria-label="Partial results">
+          <p>{banner}</p>
+          <p>
+            <a href={START_NEW_RESEARCH.href}>{START_NEW_RESEARCH.label}</a>
+          </p>
+        </section>
+      )}
+      <Configuration overview={overview} />
+      <Counts overview={overview} />
+      {overview.audienceProfile === null ? null : <Audience profile={overview.audienceProfile} />}
+      {empty ? (
+        <ViewState
+          state="empty"
+          title={INSUFFICIENT_EVIDENCE_TITLE}
+          explanation={INSUFFICIENT_EVIDENCE_EXPLANATION}
+          next={START_NEW_RESEARCH}
+        />
+      ) : (
+        <PainPoints sessionId={sessionId} entries={overview.painPoints} preliminary={failed} />
+      )}
+      <Limitations limitations={overview.limitations} />
+      <Navigation sessionId={sessionId} />
+      <p className="results-audit-disclaimer">{AUDIT_DISCLAIMER}</p>
+      <Legend />
+    </div>
+  );
+}
+
+/**
+ * The Results_Dashboard (Requirement 14). It reads `research-results` once,
+ * unless the Progress_Experience already handed over that response.
+ */
+export function ResultsDashboard({
+  sessionId,
+  api,
+  hints,
+  progress,
+  initialResponse,
+}: ResultsDashboardProps) {
+  const { signedIn } = useAuth();
+  const [retries, setRetries] = useState(0);
+  const retry = useCallback(() => setRetries((value) => value + 1), []);
+  const { state } = useApiResource(
+    (signal) =>
+      retries === 0 && initialResponse !== undefined
+        ? Promise.resolve(initialResponse)
+        : requestWithSessionIdentity(
+            sessionId,
+            (identity) => api.getResults("research-results", { sessionId }, identity, signal),
+            hints,
+            signedIn,
+          ),
+    { key: `${sessionId}:${retries}` },
+  );
+
+  if (state.status === "loading") {
+    return <ViewState state="loading" label="Loading results" />;
+  }
+  if (state.status === "error") {
+    if (state.error.kind === "not_found" || state.error.kind === "authentication") {
+      return (
+        <ViewState
+          state="unavailable"
+          title={UNAVAILABLE_TITLE}
+          explanation={UNAVAILABLE_EXPLANATION}
+          next={{ label: "Discover a problem", href: "/discover" }}
+          home
+        />
+      );
+    }
+    return <ViewState state="error" error={state.error} onRetry={retry} />;
+  }
+  if (state.status === "empty") return null;
+  return <Dashboard sessionId={sessionId} overview={state.data.data} progress={progress} />;
+}

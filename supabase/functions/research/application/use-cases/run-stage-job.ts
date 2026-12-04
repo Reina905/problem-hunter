@@ -21,6 +21,7 @@ import {
   StageTimeoutError,
   type StageErrorCode,
 } from "../retry-policy.ts";
+import { ProviderError } from "../provider-error.ts";
 import type { makeAdvanceResearchSession } from "./advance-research-session.ts";
 import type { makeFailResearchSession } from "./fail-research-session.ts";
 
@@ -42,11 +43,50 @@ export interface RunStageJobDeps {
   readonly log?: (entry: StageRunLogEntry) => void;
 }
 
-export interface StageRunLogEntry {
-  readonly event: "agent_run_record_failed";
-  readonly operation: "finish";
-  readonly sessionId: string;
-  readonly stage: ResearchStage;
+export type StageRunLogEntry =
+  | {
+      readonly event: "agent_run_record_failed";
+      readonly operation: "finish";
+      readonly sessionId: string;
+      readonly stage: ResearchStage;
+    }
+  | {
+      /**
+       * One entry per failed stage attempt. Carries fixed codes and the error class name only:
+       * never the error message, provider payload, configuration value, or credential.
+       */
+      readonly event: "stage_attempt_failed";
+      readonly sessionId: string;
+      readonly stage: ResearchStage;
+      readonly attempt: number;
+      readonly errorCode: StageErrorCode;
+      readonly errorClass: string;
+      readonly provider?: string;
+      readonly providerCode?: string;
+      readonly providerOperation?: string;
+      readonly decision: "retry" | "fail";
+    };
+
+/** Reads only typed fields of a thrown value; the message is never read. */
+function describeError(error: unknown): {
+  readonly errorClass: string;
+  readonly provider?: string;
+  readonly providerCode?: string;
+  readonly providerOperation?: string;
+} {
+  if (error instanceof ProviderError) {
+    return {
+      errorClass: "ProviderError",
+      provider: error.provider,
+      providerCode: error.code,
+      providerOperation: error.operation,
+    };
+  }
+  if (error instanceof Error) {
+    // Constructor names are code identifiers, not data; cap the length defensively.
+    return { errorClass: error.name.slice(0, 64) || "Error" };
+  }
+  return { errorClass: typeof error };
 }
 
 /** A job the Stage_Worker has already claimed; `leaseOwner` is the token it claimed with. */
@@ -158,6 +198,31 @@ export function makeRunStageJob(
     }
   }
 
+  function logStageFailure(
+    input: RunStageJobInput,
+    errorCode: StageErrorCode,
+    error: unknown,
+  ): void {
+    if (deps.log === undefined) return;
+    const decision = decideRetry(error, input.attempt, settings.job.maxAttempts, {
+      retryBaseDelaySeconds: settings.job.retryBaseDelaySeconds,
+      retryMaxDelaySeconds: settings.job.retryMaxDelaySeconds,
+    });
+    try {
+      deps.log({
+        event: "stage_attempt_failed",
+        sessionId: input.sessionId,
+        stage: input.stage,
+        attempt: input.attempt,
+        errorCode,
+        ...describeError(error),
+        decision: decision.action,
+      });
+    } catch {
+      // Logging never changes the outcome of a stage.
+    }
+  }
+
   async function applyRetryPolicy(
     input: RunStageJobInput,
     error: unknown,
@@ -195,6 +260,11 @@ export function makeRunStageJob(
     // 9.4: no handler means no stage runs, and the session cannot reach `completed`.
     const handler = deps.handlers.get(stage);
     if (handler === null) {
+      logStageFailure(
+        input,
+        "STAGE_INTERNAL_ERROR",
+        Object.assign(new Error(), { name: "MissingStageHandler" }),
+      );
       return failJobAndSession(input, {
         failureCode: "internal_error",
         errorCode: "STAGE_INTERNAL_ERROR",
@@ -222,7 +292,9 @@ export function makeRunStageJob(
       });
     } catch (error) {
       // 8.10: no advance. 10: retry or fail, storing only fixed codes.
-      await finishRun(input, runId, "failed", classifyStageFailure(error).errorCode);
+      const classification = classifyStageFailure(error);
+      await finishRun(input, runId, "failed", classification.errorCode);
+      logStageFailure(input, classification.errorCode, error);
       return applyRetryPolicy(input, error);
     }
 

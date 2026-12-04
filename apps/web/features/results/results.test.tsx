@@ -1,0 +1,324 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  LIMITATION_CODES,
+  type ProgressView,
+  type ResultsOverview,
+} from "@problem-hunter/contracts";
+import { toClientError } from "../../lib/client-error";
+import { makeHintStore } from "../../lib/hint-store";
+import { clearRememberedIdentities } from "../research-session/session-identity";
+
+const auth = vi.hoisted(() => ({
+  status: "signed_out" as string,
+  signedIn: false,
+  openAuthModal: vi.fn(),
+  getAccessToken: () => Promise.resolve(null),
+}));
+vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
+
+import { LIMITATION_MESSAGES } from "./limitation-messages";
+import { ResultsDashboard } from "./ResultsDashboard";
+
+const SESSION = "0b6f1c1e-3c1a-4f55-9a8e-6d2f4a1b9c77";
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+function overview(
+  status: "completed" | "failed",
+  overrides: Partial<ResultsOverview> = {},
+): ResultsOverview {
+  return {
+    session: {
+      id: SESSION,
+      status,
+      configuration: {
+        audience: "Nurses",
+        region: "Chile",
+        industry: "Health",
+        languages: ["es", "en"],
+      },
+      scope: "standard",
+      isSaved: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+    audienceProfile: null,
+    painPoints: [
+      {
+        painPoint: {
+          painPointId: uuid(1),
+          title: "Shift handover errors",
+          description: "Notes get lost.",
+          category: "workflow",
+          observedFrequency: "recurring",
+          independentSourceCount: 4,
+          estimatedIntensity: null,
+          confidence: { level: "medium", independentSourceCount: 4, sourceTypeCount: 2 },
+          validationStatus: "validated",
+          sourceTypes: ["communities"],
+        },
+        opportunities: [
+          {
+            opportunityId: uuid(10),
+            painPointId: uuid(1),
+            painPointTitle: "Shift handover errors",
+            name: "HandoverPad",
+            shortDescription: "Structured handover notes.",
+            auditStatus: "verified",
+            sourceIndicator: { sourceCount: 3, sourceTypes: ["communities"] },
+          },
+          {
+            opportunityId: uuid(11),
+            painPointId: uuid(1),
+            painPointTitle: "Shift handover errors",
+            name: "RoundsBoard",
+            shortDescription: "Shared rounds board.",
+            auditStatus: "needs_review",
+            sourceIndicator: { sourceCount: 1, sourceTypes: ["communities"] },
+          },
+        ],
+      },
+    ],
+    limitations: [],
+    counts: {
+      painPoints: 1,
+      competitors: 2,
+      opportunities: 2,
+      claimsByAuditStatus: {
+        verified: 5,
+        partially_supported: 1,
+        unsupported: 0,
+        contradicted: 0,
+        needs_review: 2,
+      },
+    },
+    ...overrides,
+  } as ResultsOverview;
+}
+
+const emptyCounts = {
+  painPoints: 0,
+  competitors: 0,
+  opportunities: 0,
+  claimsByAuditStatus: {
+    verified: 0,
+    partially_supported: 0,
+    unsupported: 0,
+    contradicted: 0,
+    needs_review: 0,
+  },
+};
+
+function respond(data: ResultsOverview) {
+  return {
+    ok: true as const,
+    value: { sessionId: SESSION, sessionStatus: data.session.status, resultsComplete: true, data },
+  };
+}
+
+const failedProgress = {
+  status: "failed",
+  currentStageIndex: 4,
+  activeAgentType: null,
+  stages: [{ stage: "market_research", state: "failed" }],
+  sourcesFound: 0,
+  sourcesReusedFromCache: 0,
+  updatedAt: "2026-01-01T00:00:00.000Z",
+} as unknown as ProgressView;
+
+function renderDashboard(
+  getResults: ReturnType<typeof vi.fn>,
+  extra: { progress?: ProgressView | null; initialResponse?: unknown } = {},
+) {
+  return render(
+    <ResultsDashboard
+      sessionId={SESSION}
+      api={{ getResults } as never}
+      hints={makeHintStore(null, () => 0)}
+      progress={extra.progress ?? null}
+      {...(extra.initialResponse === undefined
+        ? {}
+        : { initialResponse: extra.initialResponse as never })}
+    />,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  clearRememberedIdentities();
+});
+
+describe("ResultsDashboard completed", () => {
+  it("shows configuration, labeled counts, pain points with all opportunities, links, and the disclaimer", async () => {
+    const getResults = vi.fn().mockResolvedValue(respond(overview("completed")));
+    renderDashboard(getResults);
+    await screen.findByRole("heading", { name: "Shift handover errors" });
+    expect(getResults).toHaveBeenCalledTimes(1);
+    expect(getResults).toHaveBeenCalledWith(
+      "research-results",
+      { sessionId: SESSION },
+      "anonymous",
+      expect.anything(),
+    );
+    const config = screen.getByRole("region", { name: "Research configuration" });
+    expect(within(config).getByText("Nurses")).toBeTruthy();
+    expect(within(config).getByText("Health")).toBeTruthy();
+    expect(within(config).getByText("Spanish, English")).toBeTruthy();
+    const counts = screen.getByRole("region", { name: "Counts" });
+    expect(within(counts).getByText("Competitors").nextSibling?.textContent).toBe("2");
+    expect(within(counts).getByText("Verified claims").nextSibling?.textContent).toBe("5");
+    expect(screen.getByText("Recurring, observed in 4 independent sources")).toBeTruthy();
+    expect(screen.getByRole("article", { name: "HandoverPad" })).toBeTruthy();
+    expect(screen.getByRole("article", { name: "RoundsBoard" })).toBeTruthy();
+    expect(screen.queryByText(/Preliminary, not fully audited/)).toBeNull();
+    for (const name of [
+      "Pain point explorer",
+      "Market explorer",
+      "Opportunity explorer",
+      "Evidence explorer",
+    ]) {
+      expect(screen.getByRole("link", { name })).toBeTruthy();
+    }
+    expect(screen.getByRole("link", { name: "Legend" }).getAttribute("href")).toBe("#legend");
+    expect(
+      screen.getByText(/A Verified status is not a guarantee that a claim is true, and human/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/stopped early/)).toBeNull();
+  });
+
+  it("labels an audience profile as AI-synthesized and flags one built without evidence", async () => {
+    const profile = {
+      label: "ai_synthesized" as const,
+      summary: "Hospital nurses.",
+      segments: [],
+      communities: [],
+      vocabulary: [],
+      builtWithoutEvidence: true,
+    };
+    renderDashboard(
+      vi.fn().mockResolvedValue(respond(overview("completed", { audienceProfile: profile }))),
+    );
+    await screen.findByText("Hospital nurses.");
+    expect(screen.getByText("AI-synthesized")).toBeTruthy();
+    expect(screen.getByText(/built without supporting evidence/)).toBeTruthy();
+  });
+
+  it("shows the insufficient-evidence empty state with no findings for an empty completed session", async () => {
+    renderDashboard(
+      vi
+        .fn()
+        .mockResolvedValue(respond(overview("completed", { painPoints: [], counts: emptyCounts }))),
+    );
+    await screen.findByText("Not enough evidence");
+    expect(screen.getByRole("link", { name: "Start a new research" }).getAttribute("href")).toBe(
+      "/discover",
+    );
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("uses the handed-over response without a new request, and one request per retry after an error", async () => {
+    const getResults = vi.fn().mockResolvedValue(respond(overview("completed")));
+    const { rerender } = renderDashboard(getResults, {
+      initialResponse: respond(overview("completed")),
+    });
+    await screen.findByRole("heading", { name: "Shift handover errors" });
+    expect(getResults).not.toHaveBeenCalled();
+    rerender(<div />);
+
+    const failing = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        error: toClientError(500, null, null, "research-results"),
+      })
+      .mockResolvedValue(respond(overview("completed")));
+    cleanup();
+    renderDashboard(failing);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: "Shift handover errors" });
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ResultsDashboard failed", () => {
+  it("shows partial findings with the stage banner, a new-research action, and preliminary cards", async () => {
+    renderDashboard(vi.fn().mockResolvedValue(respond(overview("failed"))), {
+      progress: failedProgress,
+    });
+    const banner = await screen.findByRole("status", { name: "Partial results" });
+    expect(banner.textContent).toContain("stopped early during Market Research");
+    expect(banner.textContent).toContain("partial and not fully audited");
+    expect(within(banner).getByRole("link", { name: "Start a new research" })).toBeTruthy();
+    expect(screen.getAllByText(/Preliminary, not fully audited/).length).toBe(2);
+    expect(screen.queryByRole("button", { name: /export|kiro/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /export|create with kiro/i })).toBeNull();
+  });
+
+  it("shows the failure state with the same banner and action when nothing was persisted", async () => {
+    renderDashboard(
+      vi
+        .fn()
+        .mockResolvedValue(respond(overview("failed", { painPoints: [], counts: emptyCounts }))),
+      { progress: failedProgress },
+    );
+    await screen.findByText("The research stopped early");
+    expect(screen.getByText(/stopped early during Market Research/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Start a new research" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Counts" })).toBeNull();
+  });
+});
+
+describe("limitation sentences", () => {
+  it.each(LIMITATION_CODES)(
+    "shows the fixed sentence for %s with its stage and count",
+    async (code) => {
+      renderDashboard(
+        vi.fn().mockResolvedValue(
+          respond(
+            overview("completed", {
+              limitations: [{ stage: "pain_discovery", code, count: 3 }],
+            }),
+          ),
+        ),
+      );
+      const section = await screen.findByRole("region", { name: "Research limitations" });
+      const item = within(section).getByRole("listitem");
+      expect(item.textContent).toContain(LIMITATION_MESSAGES[code]);
+      expect(item.textContent).toContain("Stage: Pain Discovery.");
+      expect(item.textContent).toContain("Count: 3.");
+    },
+  );
+});
+
+describe("ResultsDashboard states", () => {
+  it("shows loading with aria-busy before the response", () => {
+    renderDashboard(vi.fn().mockReturnValue(new Promise(() => undefined)));
+    expect(screen.getByRole("status", { name: "Loading results" }).getAttribute("aria-busy")).toBe(
+      "true",
+    );
+  });
+
+  it("shows the error state with a fixed message", async () => {
+    renderDashboard(
+      vi.fn().mockResolvedValue({
+        ok: false,
+        error: toClientError(500, null, null, "research-results"),
+      }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Something went wrong on our side");
+  });
+
+  it.each([404, 401])("shows one unavailable state for status %i", async (status) => {
+    renderDashboard(
+      vi.fn().mockResolvedValue({
+        ok: false,
+        error: toClientError(status, null, null, "research-results"),
+      }),
+    );
+    await screen.findByText("Research not found");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("link", { name: "Discover a problem" })).toBeTruthy();
+  });
+});

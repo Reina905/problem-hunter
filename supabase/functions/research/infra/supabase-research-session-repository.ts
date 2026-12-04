@@ -197,3 +197,5 @@ export function makeSupabaseResearchSessionRepository(
 ): SupabaseResearchSessionRepository {
   return new SupabaseResearchSessionRepository(client);
 }
+/** Strict row parser reused by the library reader (Decision DD21). Additive export. */
+export { parseRow as parseSessionRow };

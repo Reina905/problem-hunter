@@ -31,6 +31,12 @@ const resultsFunctions = [
   "evidence",
   "opportunity-audit",
 ];
+const applicationFunctions = [
+  "research-save",
+  "research-library",
+  "generate-specification",
+  "export-kiro-spec",
+];
 
 let workDir: string;
 
@@ -47,7 +53,7 @@ beforeEach(() => {
   writeFileSync(join(functions, "health", "index.ts"), "");
   mkdirSync(join(functions, "research"), { recursive: true });
   writeFileSync(join(functions, "research", "mod.ts"), "");
-  for (const name of [...pipelineFunctions, ...resultsFunctions]) {
+  for (const name of [...pipelineFunctions, ...resultsFunctions, ...applicationFunctions]) {
     mkdirSync(join(functions, name), { recursive: true });
     writeFileSync(join(functions, name, "index.ts"), "");
   }
@@ -90,5 +96,12 @@ describe("run-deno.mjs function discovery", () => {
       expect(output).toContain(join("supabase", "functions", name));
     }
     expect(output).not.toContain(join("supabase", "functions", "research", "index.ts"));
+  });
+
+  it.each(["check", "test"] as const)("%s dispatches the four application functions", (mode) => {
+    const output = run(mode);
+    for (const name of applicationFunctions) {
+      expect(output).toContain(join("supabase", "functions", name));
+    }
   });
 });

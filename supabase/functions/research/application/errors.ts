@@ -8,6 +8,11 @@ export const ERROR_CODES = [
   "INVALID_TRANSITION",
   "LIMIT_EXCEEDED",
   "INTERNAL_ERROR",
+  "RESEARCH_NOT_COMPLETE",
+  "PAYLOAD_TOO_LARGE",
+  "UNSUPPORTED_MEDIA_TYPE",
+  "METHOD_NOT_ALLOWED",
+  "ANONYMOUS_ACCESS_EXPIRED",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -21,6 +26,11 @@ export const SAFE_MESSAGES: Readonly<Record<ErrorCode, string>> = Object.freeze(
   INVALID_TRANSITION: "This research session cannot change to the requested state.",
   LIMIT_EXCEEDED: "You have reached the maximum number of active research sessions.",
   INTERNAL_ERROR: "Something went wrong. Please try again.",
+  RESEARCH_NOT_COMPLETE: "This research has not finished yet.",
+  PAYLOAD_TOO_LARGE: "The request is too large.",
+  UNSUPPORTED_MEDIA_TYPE: "The request content type is not supported.",
+  METHOD_NOT_ALLOWED: "This method is not allowed for this endpoint.",
+  ANONYMOUS_ACCESS_EXPIRED: "Your temporary access has expired. Please sign in again.",
 });
 
 /**

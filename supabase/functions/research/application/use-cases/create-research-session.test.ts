@@ -252,3 +252,38 @@ describe("createResearchSession", () => {
     expect(h.anonymousRepo.all()).toHaveLength(0);
   });
 });
+
+describe("createResearchSession anonymousExpiresAt", () => {
+  it("equals creation time plus the TTL for a new Anonymous_Session", async () => {
+    const h = makeTestHarness();
+    const created = h.clock.now();
+    const result = await h.createResearchSession(VALID_CONFIGURATION_INPUT, h.anonymousPrincipal());
+    expect(result.anonymousExpiresAt?.getTime()).toBe(
+      created.getTime() + h.settings.anonymousSessionTtlSeconds * 1000,
+    );
+  });
+
+  it("equals creation time plus the TTL for an existing Anonymous_Session", async () => {
+    const h = makeTestHarness();
+    const created = h.clock.now();
+    const first = await h.createAnonymousSession();
+    await h.repo.conditionalUpdateStatus(
+      first.sessionId,
+      "pending",
+      { status: "failed", failure: { code: "internal_error", failedAtStatus: "pending" } },
+      h.clock.now(),
+    );
+    h.clock.advanceSeconds(60);
+    const second = await h.createResearchSession(VALID_CONFIGURATION_INPUT, first.principal);
+    expect(second.anonymousCredential).toBeUndefined();
+    expect(second.anonymousExpiresAt?.getTime()).toBe(
+      created.getTime() + h.settings.anonymousSessionTtlSeconds * 1000,
+    );
+  });
+
+  it("has no anonymousExpiresAt field for a user Principal", async () => {
+    const h = makeTestHarness();
+    const result = await h.createResearchSession(VALID_CONFIGURATION_INPUT, h.userPrincipal());
+    expect(result).not.toHaveProperty("anonymousExpiresAt");
+  });
+});

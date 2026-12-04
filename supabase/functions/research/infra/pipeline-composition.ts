@@ -1,11 +1,18 @@
 import {
   type ProgressView,
+  parseAgentEnv,
   parseBackendEnv,
   parsePipelineEnv,
   parseProviderEnv,
   parseResearchCoreEnv,
 } from "@problem-hunter/contracts";
 import { z } from "zod";
+import { makeAgentHandlers } from "../application/agents/agent-handlers.ts";
+import { toAgentSettings } from "../application/agents/agent-settings.ts";
+import { makeSupabaseAgentRunRecorder } from "./supabase-agent-run-recorder.ts";
+import { makeSupabaseCheckpointStore } from "./supabase-checkpoint-store.ts";
+import { makeSupabaseEvidenceStore } from "./supabase-evidence-store.ts";
+import { makeSupabaseFindingsStore } from "./supabase-findings-store.ts";
 import { makeBudgetEnforcer } from "../application/budget-enforcer.ts";
 import { type CacheLogEntry, makeCacheManager } from "../application/cache/cache-manager.ts";
 import { makeConcurrencyLimiter } from "../application/concurrency-limiter.ts";
@@ -86,6 +93,12 @@ export interface PipelineCompositionOptions {
    * registry is empty and fails closed: a stage with no handler fails its job and session.
    */
   readonly handlers?: readonly StageHandler[];
+  /**
+   * Builds the eight Spec 05 Agent_Handlers from the Supabase stores when `handlers` is not
+   * given. The deployed research-worker sets this; tests that want the fail-closed empty
+   * registry leave it unset.
+   */
+  readonly withAgentHandlers?: boolean;
 }
 
 export interface PipelineUseCases {
@@ -219,10 +232,22 @@ export function makePipelineComposition(
   });
   const budget = makeBudgetEnforcer(makeSupabaseProgressCounter(client));
 
+  const stageHandlers: readonly StageHandler[] | undefined =
+    options.handlers ??
+    (options.withAgentHandlers === true
+      ? makeAgentHandlers({
+          settings: toAgentSettings(parseAgentEnv(env), providerConfiguration, settings),
+          checkpoints: makeSupabaseCheckpointStore(client),
+          findings: makeSupabaseFindingsStore(client),
+          evidence: makeSupabaseEvidenceStore(client),
+          runs: makeSupabaseAgentRunRecorder(client),
+          clock,
+        })
+      : undefined);
   const handlers =
-    options.handlers === undefined ? EMPTY_HANDLER_REGISTRY : makeHandlerRegistry(options.handlers);
+    stageHandlers === undefined ? EMPTY_HANDLER_REGISTRY : makeHandlerRegistry(stageHandlers);
   const agentByStage: Partial<Record<string, StageAgentType>> = {};
-  for (const handler of options.handlers ?? []) agentByStage[handler.stage] = handler.agentType;
+  for (const handler of stageHandlers ?? []) agentByStage[handler.stage] = handler.agentType;
   const progressReader = makeSupabaseProgressStateReader({ client, sessions, agentByStage });
   const progress = makeProgressReporter({
     reader: progressReader,

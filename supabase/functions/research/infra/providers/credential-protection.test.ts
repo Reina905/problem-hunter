@@ -45,12 +45,19 @@ interface Harness {
   readonly run: () => Promise<unknown>;
 }
 
+/** The Gemini adapter retries a 5xx or 429 twice, so those answers are scripted three times. */
+function withTransientRetries(step: ScriptedStep): ScriptedStep[] {
+  const status = "status" in step ? (step.status ?? 200) : 200;
+  return status === 429 || status >= 500 ? [step, step, step] : [step];
+}
 function build(name: AdapterName, steps: ScriptedStep[], maxResponseBytes = 100_000): Harness {
-  const fake = createFakeHttpClient(steps);
+  const fake = createFakeHttpClient(
+    name === "gemini" ? steps.flatMap(withTransientRetries) : steps,
+  );
   const guarded = createGuardedHttpClient(fake.client, { timeoutMs: 20, maxResponseBytes });
   switch (name) {
     case "gemini": {
-      const adapter = makeGeminiAdapter(CONFIG, guarded);
+      const adapter = makeGeminiAdapter(CONFIG, guarded, { sleep: () => Promise.resolve() });
       return {
         fake,
         run: () =>
@@ -217,7 +224,7 @@ describe.each(ADAPTERS)("credential protection: %s adapter", (name) => {
     }
     expect(thrown).toBeInstanceOf(ProviderError);
     for (const text of serializations(thrown as ProviderError)) expectClean(text);
-    expect(fake.requests).toHaveLength(1);
+    expect(fake.requests.length).toBeGreaterThanOrEqual(1); // the Gemini adapter retries a 5xx
     expectRequestsCarryCredentialOnlyInOwnHeader(name, fake);
     expectClean(capturedLogOutput());
   });

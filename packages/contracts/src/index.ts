@@ -132,3 +132,51 @@ export type {
   ScoreView,
   SourceRef,
 } from "./results-view.ts";
+export {
+  CONTENT_KINDS,
+  ContentKindSchema,
+  KIRO_DOCUMENT_MAX_CHARS,
+  KIRO_DOCUMENT_NAMES,
+  KiroExportRequestSchema,
+  KiroSpecExportSchema,
+  LIBRARY_PAGE_ITEMS_MAX,
+  LibraryPageSchema,
+  OPPORTUNITY_SLUG_PATTERN,
+  PROGRESS_TOPIC_PATTERN,
+  ProductSpecificationSchema,
+  ReferenceSetSchema,
+  ResearchCreateClientResponseSchema,
+  ResearchCreateResponseSchema,
+  ResearchSaveRequestSchema,
+  ResearchSaveResponseSchema,
+  SPECIFICATION_SECTION_KEYS,
+  SpecificationClaimSchema,
+  SpecificationItemSchema,
+  SpecificationRequestSchema,
+  SpecificationResponseSchema,
+  SpecificationSectionSchema,
+  SpecificationSourceSchema,
+} from "./application-contracts.ts";
+export type {
+  ContentKind,
+  KiroExportRequest,
+  KiroSpecExport,
+  LibraryPage,
+  ProductSpecification,
+  ReferenceSet,
+  ResearchCreateClientResponse,
+  ResearchCreateResponse,
+  ResearchSaveRequest,
+  ResearchSaveResponse,
+  SpecificationClaim,
+  SpecificationItem,
+  SpecificationRequest,
+  SpecificationResponse,
+  SpecificationSection,
+  SpecificationSectionKey,
+  SpecificationSource,
+} from "./application-contracts.ts";
+export { ApplicationEnvSchema, parseApplicationEnv } from "./application-env.ts";
+export type { ApplicationEnv } from "./application-env.ts";
+export { PublicWebEnvSchema, parsePublicWebEnv } from "./public-web-env.ts";
+export type { PublicWebEnv, PublicWebEnvResult } from "./public-web-env.ts";

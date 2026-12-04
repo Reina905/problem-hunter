@@ -134,3 +134,21 @@ verify_jwt = false
 
 [functions.opportunity-audit]
 verify_jwt = false
+
+# Application routes (Spec 06): research-save, research-library, generate-specification,
+# and export-kiro-spec. Anonymous visitors hold no JWT, so verify_jwt is false for each. The
+# handler verifies credentials itself (a Supabase Auth user token or the
+# x-anonymous-credential header, checked against the stored hash) and enforces session
+# ownership and export limits; a missing, foreign, or unknown resource returns the same 404.
+# Authorization does not depend on this setting.
+[functions.research-save]
+verify_jwt = false
+
+[functions.research-library]
+verify_jwt = false
+
+[functions.generate-specification]
+verify_jwt = false
+
+[functions.export-kiro-spec]
+verify_jwt = false

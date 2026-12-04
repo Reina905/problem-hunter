@@ -1,0 +1,134 @@
+/* Stitched assembly line. Built from Design_Tokens only; signal colors are decorative. */
+.assembly-line {
+  display: block;
+  max-width: 100%;
+  color: var(--color-ink);
+}
+
+.assembly-svg {
+  display: none;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.assembly-svg-vertical {
+  display: block;
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .assembly-svg-horizontal {
+    display: block;
+  }
+
+  .assembly-svg-vertical {
+    display: none;
+  }
+}
+
+.assembly-line[data-variant="compact"] .assembly-svg-vertical {
+  display: none;
+}
+
+.assembly-line[data-variant="compact"] .assembly-svg-horizontal {
+  display: block;
+}
+
+.assembly-stitch {
+  stroke: var(--color-border-control);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 6 5;
+}
+
+/* pathLength is 1, so the offset is the undrawn fraction (set inline). */
+.assembly-seam {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  transition: stroke-dashoffset var(--duration-move) var(--ease-out-expo);
+}
+
+.assembly-module-body {
+  fill: var(--color-surface);
+  stroke: var(--color-border-control);
+  stroke-width: 2;
+  transition:
+    fill var(--duration-color) var(--ease-color),
+    stroke var(--duration-color) var(--ease-color);
+}
+
+.assembly-glyph {
+  stroke: var(--color-ink-muted);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.assembly-dot {
+  fill: var(--color-signal-yellow);
+  stroke: none;
+}
+
+.assembly-dot[data-signal="orange"] {
+  fill: var(--color-signal-orange);
+}
+
+.assembly-dot[data-signal="lime"] {
+  fill: var(--color-signal-lime);
+}
+
+.assembly-dot[data-signal="red"] {
+  fill: var(--color-signal-red);
+}
+
+.assembly-module[data-state="active"] .assembly-module-body {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.assembly-module[data-state="active"] .assembly-glyph {
+  stroke: var(--color-accent-text);
+}
+
+.assembly-module[data-state="done"] .assembly-module-body {
+  fill: var(--color-accent);
+  stroke: var(--color-accent);
+}
+
+.assembly-module[data-state="done"] .assembly-glyph {
+  stroke: var(--color-on-accent);
+}
+
+.assembly-module[data-state="failed"] .assembly-module-body {
+  stroke: var(--color-ink);
+  stroke-width: 3;
+  stroke-dasharray: 3 3;
+}
+
+.assembly-module[data-state="failed"] .assembly-glyph {
+  stroke: var(--color-ink);
+}
+
+.assembly-module[data-state="active"] .assembly-module-body {
+  animation: assembly-pulse 1600ms ease-in-out infinite;
+}
+
+@keyframes assembly-pulse {
+  50% {
+    stroke-opacity: 0.45;
+  }
+}
+
+/* Reduced motion: no animation or transition; the seam is fully drawn to its final position. */
+@media (prefers-reduced-motion: reduce) {
+  .assembly-seam,
+  .assembly-module-body,
+  .assembly-module[data-state="active"] .assembly-module-body {
+    animation: none !important;
+    transition: none !important;
+  }
+}

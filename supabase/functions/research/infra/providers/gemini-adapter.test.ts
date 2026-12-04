@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ProviderError } from "../../application/provider-error.ts";
 import type { LLMRequest } from "../../application/ports/llm-provider.ts";
 import { createFakeHttpClient, type ScriptedStep } from "../../testing/fake-http-client.ts";
-import { makeGeminiAdapter } from "./gemini-adapter.ts";
+import { makeGeminiAdapter, toGeminiResponseSchema } from "./gemini-adapter.ts";
 import { createGuardedHttpClient } from "./http-client.ts";
 
 function fixture(name: string): unknown {
@@ -37,12 +37,14 @@ function setup(
 ) {
   const fake = createFakeHttpClient(steps);
   const guarded = createGuardedHttpClient(fake.client, guardOptions);
-  const adapter = makeGeminiAdapter(
-    CONFIG,
-    guarded,
-    generateBoundaryToken === undefined ? {} : { generateBoundaryToken },
-  );
-  return { fake, adapter };
+  const sleeps: number[] = [];
+  const adapter = makeGeminiAdapter(CONFIG, guarded, {
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
+    ...(generateBoundaryToken === undefined ? {} : { generateBoundaryToken }),
+  });
+  return { fake, adapter, sleeps };
 }
 
 function baseRequest(overrides: Partial<LLMRequest<z.infer<typeof OutputSchema>>> = {}) {
@@ -278,13 +280,14 @@ describe("Gemini request construction", () => {
     expect(fake.headerValueForAssertion(0, "authorization")).toBeUndefined();
 
     const body = sentBody(fake);
-    expect(body.generationConfig).toEqual({
+    expect(body.generationConfig).toMatchObject({
       responseMimeType: "application/json",
       temperature: 0.2,
       maxOutputTokens: 50,
     });
+    // The structural Output_Schema is sent so Gemini uses the expected field names.
+    expect(body.generationConfig).toHaveProperty("responseJsonSchema");
     expect(body.generationConfig).not.toHaveProperty("responseSchema");
-    expect(body.generationConfig).not.toHaveProperty("responseJsonSchema");
     expect(body.tools).toBeUndefined();
   });
 
@@ -395,7 +398,10 @@ describe("Gemini shared failure scenarios", () => {
     step: ScriptedStep,
     guardOptions?: { timeoutMs: number; maxResponseBytes: number },
   ) {
-    const { fake, adapter } = setup([step], undefined, guardOptions);
+    // A 429 or 5xx is retried twice, so the same answer is scripted three times.
+    const status = "status" in step ? (step.status ?? 200) : 200;
+    const steps = status === 429 || status >= 500 ? [step, step, step] : [step];
+    const { fake, adapter } = setup(steps, undefined, guardOptions);
     const error = await failureOf(adapter.generate(baseRequest()));
     return { error, fake };
   }
@@ -460,5 +466,104 @@ describe("Gemini shared failure scenarios", () => {
     const { error } = await codeFor({ status: 401, json: { key: API_KEY } });
     expect(JSON.stringify(error)).not.toContain(API_KEY);
     expect(error.message).not.toContain(API_KEY);
+  });
+});
+
+describe("Gemini transient retries", () => {
+  const unavailable: ScriptedStep = { status: 503, json: {} };
+  it("retries a 503 and returns the later success", async () => {
+    const { fake, adapter, sleeps } = setup([unavailable, { json: fixture("gemini-success") }]);
+    const result = await adapter.generate(baseRequest());
+    expect(result.value).toBeDefined();
+    expect(fake.requests).toHaveLength(2);
+    expect(sleeps).toEqual([1000]);
+  });
+  it("gives up after two retries and raises UNAVAILABLE", async () => {
+    const { fake, adapter, sleeps } = setup([unavailable, unavailable, unavailable]);
+    const error = await failureOf(adapter.generate(baseRequest()));
+    expect(error.code).toBe("UNAVAILABLE");
+    expect(fake.requests).toHaveLength(3);
+    expect(sleeps).toEqual([1000, 2000]);
+  });
+  it("honors a short Retry-After on a 429", async () => {
+    const { sleeps, adapter } = setup([
+      { status: 429, headers: { "retry-after": "3" }, json: {} },
+      { json: fixture("gemini-success") },
+    ]);
+    await adapter.generate(baseRequest());
+    expect(sleeps).toEqual([3000]);
+  });
+  it("does not wait in-call for a long Retry-After", async () => {
+    const { fake, adapter, sleeps } = setup([
+      { status: 429, headers: { "retry-after": "60" }, json: {} },
+    ]);
+    const error = await failureOf(adapter.generate(baseRequest()));
+    expect(error.code).toBe("RATE_LIMITED");
+    expect(error.retryAfterSeconds).toBe(60);
+    expect(fake.requests).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+  it.each([400, 401, 403])("does not retry a %i", async (status) => {
+    const { fake, adapter } = setup([{ status, json: {} }]);
+    await failureOf(adapter.generate(baseRequest()));
+    expect(fake.requests).toHaveLength(1);
+  });
+  it("does not retry a timeout", async () => {
+    const { fake, adapter } = setup(
+      [{ delayMs: 200, json: fixture("gemini-success") }],
+      undefined,
+      { timeoutMs: 20, maxResponseBytes: 20_000 },
+    );
+    expect((await failureOf(adapter.generate(baseRequest()))).code).toBe("TIMEOUT");
+    expect(fake.requests).toHaveLength(1);
+  });
+});
+
+describe("Gemini thinking level", () => {
+  it("sends thinkingConfig only when a level is configured", async () => {
+    const withLevel = { ...CONFIG, llm: { ...CONFIG.llm, thinkingLevel: "low" } } as typeof CONFIG;
+    for (const [config, expected] of [
+      [withLevel, { thinkingLevel: "low" }],
+      [CONFIG, undefined],
+    ] as const) {
+      const fake = createFakeHttpClient([{ json: fixture("gemini-success") }]);
+      const adapter = makeGeminiAdapter(
+        config,
+        createGuardedHttpClient(fake.client, { timeoutMs: 1000, maxResponseBytes: 20_000 }),
+      );
+      await adapter.generate(baseRequest());
+      const sent = JSON.parse(String(fake.requests[0]?.body)) as {
+        generationConfig: { thinkingConfig?: unknown };
+      };
+      expect(sent.generationConfig.thinkingConfig).toEqual(expected);
+    }
+  });
+});
+
+describe("toGeminiResponseSchema", () => {
+  it("keeps structure, required fields, and enums, and drops length, size, and range limits", () => {
+    const schema = z
+      .object({
+        title: z.string().min(1).max(160),
+        kind: z.enum(["fact", "hypothesis"]),
+        items: z.array(z.string().max(80)).max(30),
+        score: z.number().int().min(0).max(100),
+      })
+      .strict();
+    const json = JSON.stringify(toGeminiResponseSchema(schema));
+    for (const kept of ['"required"', '"fact"', '"hypothesis"', '"items"', '"type":"object"']) {
+      expect(json).toContain(kept);
+    }
+    for (const dropped of [
+      "maxLength",
+      "minLength",
+      "maxItems",
+      "minimum",
+      "maximum",
+      "additionalProperties",
+      "$schema",
+    ]) {
+      expect(json).not.toContain(dropped);
+    }
   });
 });

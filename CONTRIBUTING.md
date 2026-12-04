@@ -205,7 +205,7 @@ Any future direct server-side fetch of external URLs requires resolved-IP valida
 
 - `LLM_TIMEOUT_MS` (default `60000`), `SEARCH_TIMEOUT_MS` (default `15000`), `EXTRACTION_TIMEOUT_MS` (default `30000`), `ECONOMIC_DATA_TIMEOUT_MS` (default `10000`)
 - `PROVIDER_MAX_RESPONSE_BYTES` (default `2000000`)
-- `LLM_MAX_INPUT_CHARS` (default `200000`), `LLM_MAX_OUTPUT_TOKENS` (default `8192`)
+- `LLM_MAX_INPUT_CHARS` (default `200000`), `LLM_MAX_OUTPUT_TOKENS` (default `8192`), optional `LLM_THINKING_LEVEL` (`minimal`, `low`, `medium`, `high`)
 - `EXTRACTION_MAX_CONTENT_CHARS` (default `50000`)
 
 `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `SEARCH_PROVIDER`, and `SEARCH_API_KEY` already exist (see Environment variables).
@@ -350,6 +350,83 @@ Agent tests use deterministic fixtures and mocked LLM responses, never real Gemi
 
 **Scope boundary.** Spec 05 delivers the agents, the evidence layer, the persistence functions, and the eight read routes. It contains no web interface, no save or registration action, no `generate-specification` or `export-kiro-spec` route, no new provider, and no new dependency. Those belong to Spec 06 (application). Rate limiting, quotas, and the final RLS and security review belong to Spec 07.
 
+### Application
+
+Spec 06 turns `apps/web` into the full Web_App: Home, Discover a Problem, the research progress experience, the results explorers, the opportunity page, the product specification, save and export actions, optional authentication, and the personal library. It is no longer a shell.
+
+**Web_App structure.**
+
+```text
+apps/web/
+├── app/                # Routes, layout, fonts, tokens.css, and the Credential_Proxy under app/api/ph/
+├── components/         # Reusable presentation: shell, theme, labels, dialog, icons, source-link, view-state
+├── features/           # One directory per capability: landing, discover, progress, results, pain-points,
+│                       #   market, opportunities, evidence, specification, save, export, library, auth,
+│                       #   research-session
+├── hooks/              # Reusable React hooks
+└── lib/                # Api_Client, Supabase client module, public env, theme, download, hint store
+```
+
+Page routes: `/`, `/discover`, `/library`, `/research/<sessionId>` (progress, then results), and below it `pain-points`, `market`, `opportunities`, `evidence`, and `opportunities/<opportunityId>` with `/specification`. All data requests start in the browser and go through the Credential_Proxy. No Server Action exists, and no server component or layout reads cookies, headers, or the user session.
+
+**Running and testing.**
+
+```bash
+pnpm --filter @problem-hunter/web dev     # http://localhost:3000
+pnpm exec vitest run apps/web             # component, model, proxy, and security tests (jsdom per test file)
+pnpm test:e2e                             # Playwright journeys (see "End-to-end suite")
+```
+
+The web app reads only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, validated at load. The default suite needs no network, database, or provider credentials. The Application section of `.env.example` adds four export settings and one library setting for the Edge Functions, all required positive integers without defaults: `EXPORT_LIMIT_ANONYMOUS_PER_PERIOD`, `EXPORT_LIMIT_USER_PER_PERIOD`, `EXPORT_LIMIT_PERIOD_SECONDS`, `EXPORT_MAX_BYTES`, and `LIBRARY_PAGE_SIZE_MAX`.
+
+**Theme tokens.** `apps/web/app/tokens.css` is the single source of design tokens. Both Themes define the same custom properties, so components never branch on the Theme.
+
+- Color: `--color-canvas`, `--color-surface`, `--color-surface-raised`, `--color-ink`, `--color-ink-muted`, `--color-accent`, `--color-accent-soft`, `--color-accent-text`, `--color-on-accent`, `--color-border-hairline`, `--color-border-control`, `--color-kind-border`, `--color-focus`, and the four `--color-signal-*` colors.
+- Elevation: `--shadow-card` and `--shadow-raised`. Light uses stacked soft shadows. Dark uses borders and a glow.
+- Type: `--font-sans` (DM Sans, a variable font committed under `apps/web/app/fonts/` with its license, loaded through `next/font/local`, no network fetch), `--text-body`, `--text-label`, `--text-small`, `--text-title`, `--text-hero`, the `--weight-*` and `--tracking-*` tokens.
+- Shape and motion: `--radius-pill`, `--radius-card*`, `--radius-inner*`, `--border-hairline`, `--focus-outline`, `--focus-halo`, `--ease-out-expo`, and the `--duration-*` tokens.
+
+The Theme follows the system preference until the visitor chooses one, and the choice persists. The inline bootstrap script sets it before first paint. Motion respects `prefers-reduced-motion`. A contrast test checks both Themes. Add colors as tokens in both Themes, never as literals in a component.
+
+**Credential handling.** The Anonymous_Credential is held only in the `ph_anon` cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/ph`, no `Domain`, expiring with the server `anonymousExpiresAt`. Browser JavaScript cannot read it, and it never appears in a URL, log, or response body after creation. The Credential_Proxy (`apps/web/app/api/ph/[route]/route.ts` with helpers in `_proxy/`) sets the cookie only from a `research-create` response, attaches it server-side to upstream requests, and clears it on `AUTHENTICATION_REQUIRED` for an anonymous request, on `ANONYMOUS_ACCESS_EXPIRED` from `research-save`, and on `credential-clear`.
+
+The proxy forwards only the names in `_proxy/allow-list.ts` (the 14 Edge routes plus `credential-clear`), only each route's listed query parameters, a fixed set of headers, and bounded bodies. Any other name returns 404 with no upstream call. Every request must be same-origin (`Sec-Fetch-Site`, with an `Origin` fallback), and every `POST` must be `application/json`. The access token of a registered user stays in the supabase-js session. The browser sends it only in the `Authorization` header to the proxy, and the proxy forwards it without storing or logging it. `research-save` is the one route that receives both the token and the cookie credential. Non-secret Ownership_Hints (session id, kind, expiry) live in `localStorage` and authorize nothing.
+
+**Safari and the Secure cookie.** Chromium and Firefox store a `Secure` cookie on `http://localhost`. Safari does not store `Secure` cookies over plain HTTP, so anonymous research fails there. Use Chromium or Firefox for local development, or serve the app over HTTPS.
+
+**Application routes and authorization.** Four Edge Functions, each with `verify_jwt = false` in `supabase/config.toml` and each authorizing the request itself. They build the Principal from a verified Supabase Auth token, the `x-anonymous-credential` header, or the publishable key as an anonymous Bearer, and read no identity from the body or URL. A missing, foreign, or unknown resource returns the same `404`, and an unknown or expired credential returns `401` `AUTHENTICATION_REQUIRED`. A method other than the documented one and `OPTIONS` returns `405` with `Allow`. Bodies are JSON only, bounded, and strict (unknown fields are rejected).
+
+| Function                 | Method and input                                                    | Authorization                                                                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `research-save`          | `POST` `{ sessionId }`                                              | Registered user only. An anonymous caller gets `401`. The anonymous credential header is accepted only as proof of ownership for the transfer. An expired credential gives `401` `ANONYMOUS_ACCESS_EXPIRED`. |
+| `research-library`       | `GET` `limit`, optional `cursor`, optional `saved=true`             | Registered user only. Rows are selected by the verified user id. Returns Session_Views only.                                                                                                                 |
+| `generate-specification` | `POST` `{ sessionId, opportunityId, format: "json" or "markdown" }` | Owner of the session (user or anonymous session). `409` `RESEARCH_NOT_COMPLETE` unless the session is `completed`. Only `markdown` counts as an export.                                                      |
+| `export-kiro-spec`       | `POST` `{ sessionId, opportunityId }`                               | Same as `generate-specification`. Delivers a ZIP with `requirements.md`, `design.md`, and `tasks.md`. Counts as an export.                                                                                   |
+
+Both export routes build documents only from persisted research, validate them against their schemas before delivery, and include no excerpts or extracted content. Spec 07 verifies the export limits and the export access control against these routes.
+
+**Export limits.** Each delivered Opportunity file or Kiro archive counts once per owner, export period, session, opportunity, and kind. Repeating the same download in the same period is allowed and is not counted again. A new combination over the limit returns `429` `LIMIT_EXCEEDED` with `Retry-After`, and delivers nothing. `json` previews, failed requests, and requests that fail validation or ownership count nothing. The count is recorded after the document is built and validated and before delivery, so a failed build consumes nothing. The reference limits are 10 per period for a visitor and 50 for a registered user, over 86400 seconds, with documents up to 262144 bytes. The visitor limit applies per Anonymous_Session. Rate limiting of repeated Anonymous_Session creation belongs to Spec 07. The web app never retries a failed or denied export automatically.
+
+**Dependency justifications.** The Dependency justifications table below lists the packages this spec uses (`@supabase/supabase-js`, `jsdom`, the Testing Library packages, and `@playwright/test`). The spec adds no UI, CSS, animation, smooth-scroll, state, data-fetching, Markdown, ZIP, date, or analytics library. Icons and illustrations are inline SVG or CSS authored in this repository.
+
+**Theme bootstrap script hash.** The SHA-256 of the inline Theme script is recorded in the last section of this file. Spec 07 can allow the script in a Content-Security-Policy by that hash. Update the value whenever the script changes.
+
+**End-to-end suite.** `e2e/` holds Playwright journeys that run the real Next.js production build against a fake backend (`e2e/fake-backend/`), so they need no Supabase project or provider credentials. Install the browser once with `pnpm exec playwright install chromium`, then run `pnpm test:e2e`. The journeys cover: research without registration through all eight stages to the results (`research-journey`), opportunity, specification, and both exports including a denied export (`opportunity-export-journey`), registration and save with and without email confirmation and the library (`registration-save-journey`), first paint and Theme persistence (`theme-motion-journey`), keyboard-only navigation (`keyboard-journey`), and a scan of the build output for server secrets (`build-output`). The main journeys run in both Themes. The suite records browser requests and fails if any goes to a host other than the web origin and the Supabase origin, or directly to an Edge Function. CI runs it after `pnpm check`.
+
+**Interface voice.** Interface text is plain English, calm, precise, in the second person, and honest about uncertainty. Do not use hype words ("revolutionary", "guaranteed", "instant"), exclamation marks in an error, empty, or limit message, or humor about a failure. Every empty, error, and limit state says what happened and gives one next step. Fixed messages are authored in the web app and never built from server text or retrieved content.
+
+| Avoid                           | Use                                                                                      |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| "Oops! Something exploded!"     | "The export failed on our side. Try again later."                                        |
+| "Limit reached!!"               | "You have reached the export limit. Try again after 14:30."                              |
+| "Instant, guaranteed results"   | "The findings come from one type of source only, so they lack independent confirmation." |
+| "Nothing here."                 | "No sources were found for part of this research."                                       |
+| "Auth failed: <server message>" | "Your access to this research has ended. Sign in and try again."                         |
+
+**Authentication note.** The app assumes email confirmation is enabled on the hosted project (the secure default), while `supabase/config.toml` sets `enable_confirmations = false` for local development. Saving works in both cases. The hosted Auth settings (site URL, redirect URLs including the deployed web origin, and the confirmation setting) are confirmed in the deployment checklist in `doc/deployment.md`.
+
+**Scope boundary.** Spec 06 delivers the web application, the four routes above, the Credential_Proxy, and the export limits. It adds no provider, no agent change, and no change to the behavior of Specs 01 to 05. Rate limiting and usage quotas beyond the export limits, the Content-Security-Policy, the final RLS and security review, and hardening tests belong to Spec 07. Opening a spec directly in Kiro is out of scope. The Vercel deployment of the web app is a manual maintainer action.
+
 ## Deployment
 
 The web application and the backend deploy independently:
@@ -376,24 +453,30 @@ Each check exits non-zero on failure and prints the failing file and rule. Add t
 
 Dependencies are pinned by `pnpm-lock.yaml`. Before adding one, check that the platform or an existing dependency does not already cover the need.
 
-| Dependency                                  | Workspace | Why it is there                                                                                                        |
-| ------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `zod`                                       | contracts | Runtime validation and inferred types. The only runtime dependency of the contracts package; runs on Node.js and Deno. |
-| `next`, `react`, `react-dom`                | web       | Web application framework and UI.                                                                                      |
-| `@problem-hunter/contracts`                 | web       | Workspace dependency (`workspace:*`) so the web app uses the same schemas as the backend.                              |
-| `typescript`                                | root      | Strict type checking for all workspaces.                                                                               |
-| `eslint`, `@eslint/js`, `typescript-eslint` | root      | One shared lint configuration; `typescript-eslint` enforces no explicit `any` and no unused variables.                 |
-| `prettier`                                  | root      | One shared formatter. Kept separate from ESLint to avoid overlapping rules.                                            |
-| `vitest`                                    | root      | Single Node.js test runner for unit, contract, web, and database tests.                                                |
-| `pg`, `@types/pg`                           | root      | Used by the database tests and the schema drift check to connect to local Postgres. No ORM is used.                    |
-| `@types/node`                               | root, web | Node.js types for the repository scripts and the web app.                                                              |
-| `@types/react`, `@types/react-dom`          | web       | React type definitions.                                                                                                |
+| Dependency                                       | Workspace | Why it is there                                                                                                                                |
+| ------------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `zod`                                            | contracts | Runtime validation and inferred types. The only runtime dependency of the contracts package; runs on Node.js and Deno.                         |
+| `next`, `react`, `react-dom`                     | web       | Web application framework and UI.                                                                                                              |
+| `@problem-hunter/contracts`                      | web       | Workspace dependency (`workspace:*`) so the web app uses the same schemas as the backend.                                                      |
+| `typescript`                                     | root      | Strict type checking for all workspaces.                                                                                                       |
+| `eslint`, `@eslint/js`, `typescript-eslint`      | root      | One shared lint configuration; `typescript-eslint` enforces no explicit `any` and no unused variables.                                         |
+| `prettier`                                       | root      | One shared formatter. Kept separate from ESLint to avoid overlapping rules.                                                                    |
+| `vitest`                                         | root      | Single Node.js test runner for unit, contract, web, and database tests.                                                                        |
+| `pg`, `@types/pg`                                | root      | Used by the database tests and the schema drift check to connect to local Postgres. No ORM is used.                                            |
+| `@types/node`                                    | root, web | Node.js types for the repository scripts and the web app.                                                                                      |
+| `@types/react`, `@types/react-dom`               | web       | React type definitions.                                                                                                                        |
+| `@supabase/supabase-js`                          | web       | Official Supabase client for the browser: Auth, calling Edge Functions, and Realtime progress updates. No other data-fetching library is used. |
+| `jsdom`                                          | web       | DOM environment for Vitest component tests of the web app.                                                                                     |
+| `@testing-library/react`, `@testing-library/dom` | web       | Render components and query them by role and text in component tests; `@testing-library/dom` is its required peer.                             |
+| `@playwright/test`                               | root      | End-to-end tests of the critical user journeys (see `.kiro/steering/testing.md`).                                                              |
+
+No UI, CSS, animation, smooth-scroll, state, data-fetching, Markdown, ZIP, date, or analytics library is included.
 
 No property-based testing dependency is included. It is added only when the first property test is written (see `.kiro/steering/testing.md`). Do not add Redis, Nx, Bazel, Turborepo, or other tools listed as restrictions in `.kiro/steering/tech-stack.md`.
 
 ## Foundation scope boundary
 
-Foundation (Spec 01) delivers only the technical base: the monorepo, the web application shell, the contracts package, the Supabase structure, the complete initial schema with RLS enabled and deny-by-default, the Health Edge Function, the toolchain, and this documentation.
+Foundation (Spec 01) delivers only the technical base: the monorepo, the Next.js web application setup (the full Web_App is described under Application), the contracts package, the Supabase structure, the complete initial schema with RLS enabled and deny-by-default, the Health Edge Function, the toolchain, and this documentation.
 
 It deliberately leaves out, for later specs:
 
@@ -407,3 +490,11 @@ See the roadmap in [`.kiro/steering/spec-roadmap.md`](.kiro/steering/spec-roadma
 ## License
 
 This project is licensed as stated in [`LICENSE`](LICENSE).
+
+## Theme bootstrap script hash
+
+The web app renders an inline script in `<head>` that sets the Theme before first paint (`apps/web/components/theme/theme-bootstrap-script.ts`). Its SHA-256 is recorded here so that any change to the script is deliberate and reviewed. When you edit the script, update this value; `apps/web/theme-bootstrap-hash.test.ts` fails otherwise.
+
+```text
+THEME_BOOTSTRAP_SCRIPT_SHA256=sha256-GWEa0fw3az8zx9QkYC0jBCW9FDUvoPnAxMtSt76Ings=
+```

@@ -1,0 +1,106 @@
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--color-dialog-scrim);
+  backdrop-filter: blur(6px);
+  animation: dialog-fade var(--duration-enter) var(--ease-out-expo);
+}
+.dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(440px, 100%);
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow-y: auto;
+  padding: var(--space-6);
+  border-radius: var(--radius-card-lg);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-vivid);
+  animation: dialog-rise var(--duration-move) var(--ease-out-expo);
+}
+.dialog > h2 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: var(--tracking-heading);
+}
+.dialog > button:last-child {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-tint);
+  color: var(--color-ink-muted);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.dialog form > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.dialog label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+.dialog input {
+  min-height: var(--touch-target);
+  padding: 10px 16px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+.dialog input:focus-visible {
+  border-color: var(--color-accent);
+}
+.dialog form button[type="submit"] {
+  min-height: var(--touch-target);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-hero);
+  color: var(--color-vivid-ink);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.dialog form button[type="button"]:not(.password-toggle) {
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: var(--text-label);
+  cursor: pointer;
+}
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog-backdrop,
+  .dialog {
+    animation: none;
+  }
+}

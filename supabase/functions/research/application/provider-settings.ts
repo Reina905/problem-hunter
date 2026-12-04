@@ -7,6 +7,7 @@ export interface ProviderConfiguration {
     readonly apiKey: string;
     readonly model: string;
     readonly timeoutMs: number;
+    readonly thinkingLevel?: "minimal" | "low" | "medium" | "high";
   };
   readonly search: {
     readonly provider: "tavily";
@@ -33,6 +34,7 @@ export function toProviderConfiguration(env: ProviderEnv): ProviderConfiguration
       apiKey: env.LLM_API_KEY,
       model: env.LLM_MODEL,
       timeoutMs: env.LLM_TIMEOUT_MS,
+      ...(env.LLM_THINKING_LEVEL === undefined ? {} : { thinkingLevel: env.LLM_THINKING_LEVEL }),
     },
     search: {
       provider: env.SEARCH_PROVIDER,

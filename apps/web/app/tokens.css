@@ -1,0 +1,303 @@
+/*
+ * Design_Tokens. The only stylesheet that may contain color literals.
+ * Light is the default. Dark applies through [data-theme="dark"], and through
+ * prefers-color-scheme when JavaScript has not set data-theme (Requirement 3.11).
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Colors (Theme-dependent) */
+  --color-canvas: #fafafc;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-ink: #111111;
+  --color-ink-muted: #5b5b74;
+  --color-accent: #5150ff;
+  --color-accent-soft: #7877ff;
+  --color-accent-text: #5150ff;
+  --color-on-accent: #ffffff;
+  --color-border-hairline: #eff0f4;
+  --color-border-control: #8c8da5;
+  --color-kind-border: #5b5b74;
+  --color-inverse-surface: #111111;
+  --color-on-inverse: #ffffff;
+  --color-focus: #5150ff;
+  --color-focus-halo: rgb(81 80 255 / 0.34);
+
+  /* Signal colors: decorative only, never text and never the sole carrier of meaning */
+  --color-signal-yellow: #ffe11c;
+  --color-signal-lime: #6fff1c;
+  --color-signal-orange: #ffac1c;
+  --color-signal-red: #ff1c1c;
+
+  --color-surface-tint: #f4f4fb;
+  --color-placeholder: #6b6c84;
+  --color-danger: #c62828;
+  --color-danger-tint: #fdecec;
+  --shadow-nav: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 20px rgb(0 0 0 / 0.08);
+  --shadow-soft:
+    0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.07), 0 24px 48px rgb(0 0 0 / 0.05);
+  --shadow-soft-hover:
+    0 2px 4px rgb(0 0 0 / 0.05), 0 14px 32px rgb(0 0 0 / 0.1), 0 32px 60px rgb(0 0 0 / 0.07);
+
+  /* Stage colors (DD33): fills never serve as text color. */
+  --color-stage-1: #c62828;
+  --color-stage-2: #b45309;
+  --color-stage-3: #876400;
+  --color-stage-4: #2e7d32;
+  --color-stage-5: #00796b;
+  --color-stage-6: #1565c0;
+  --color-stage-7: #5e35b1;
+  --color-stage-8: #ad1457;
+  --color-stage-1-tint: #faeeee;
+  --color-stage-2-tint: #f9f1eb;
+  --color-stage-3-tint: #f5f3eb;
+  --color-stage-4-tint: #eef5ef;
+  --color-stage-5-tint: #ebf4f3;
+  --color-stage-6-tint: #ecf3fa;
+  --color-stage-7-tint: #f2eff9;
+  --color-stage-8-tint: #f8ecf2;
+  --color-on-stage: #ffffff;
+
+  --gradient-surface: linear-gradient(180deg, var(--color-surface), var(--color-surface-tint));
+  --gradient-wash:
+    radial-gradient(60% 80% at 50% 0%, rgb(81 80 255 / 0.06), transparent 70%), var(--color-canvas);
+
+  /* Elevation */
+  --shadow-card:
+    0 4px 9px rgb(170 169 193 / 0.1), 0 18px 17px rgb(170 169 193 / 0.09),
+    0 40px 24px rgb(170 169 193 / 0.05), 0 71px 28px rgb(170 169 193 / 0.01);
+  --shadow-raised: var(--shadow-card), 0 2px 4px rgb(170 169 193 / 0.12);
+  --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --shadow-card-hover:
+    0 8px 9px rgb(170 169 193 / 0.12), 0 22px 17px rgb(170 169 193 / 0.11),
+    0 44px 24px rgb(170 169 193 / 0.07), 0 75px 28px rgb(170 169 193 / 0.03);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-canvas: #111111;
+  --color-surface: #1e1f25;
+  --color-surface-raised: #26272d;
+  --color-ink: #f4f4f7;
+  --color-ink-muted: #a1a1b5;
+  --color-accent: #5150ff;
+  --color-accent-soft: #7877ff;
+  --color-accent-text: #8f8eff;
+  --color-on-accent: #ffffff;
+  --color-border-hairline: #2e2f37;
+  --color-border-control: #6f7086;
+  --color-kind-border: #a1a1b5;
+  --color-inverse-surface: #f4f4f7;
+  --color-on-inverse: #111111;
+  --color-focus: #7877ff;
+  --color-focus-halo: rgb(81 80 255 / 0.34);
+
+  --color-signal-yellow: #ffe11c;
+  --color-signal-lime: #6fff1c;
+  --color-signal-orange: #ffac1c;
+  --color-signal-red: #ff1c1c;
+
+  --color-surface-tint: #23242b;
+  --color-placeholder: #9a9bb0;
+  --color-danger: #ff8a80;
+  --color-danger-tint: #3a2226;
+  --shadow-nav: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px rgb(0 0 0 / 0.35);
+  --shadow-soft: 0 0 0 1px var(--color-border-hairline), 0 8px 24px rgb(0 0 0 / 0.35);
+  --shadow-soft-hover: 0 0 0 1px var(--color-border-control), 0 14px 32px rgb(0 0 0 / 0.45);
+
+  --color-stage-1: #ff8a80;
+  --color-stage-2: #ffab66;
+  --color-stage-3: #e6c34a;
+  --color-stage-4: #7fd68a;
+  --color-stage-5: #4fd1c1;
+  --color-stage-6: #64b5f6;
+  --color-stage-7: #b39ddb;
+  --color-stage-8: #f48fb1;
+  --color-stage-1-tint: #3e2e32;
+  --color-stage-2-tint: #3e332e;
+  --color-stage-3-tint: #3a362a;
+  --color-stage-4-tint: #2c3933;
+  --color-stage-5-tint: #253839;
+  --color-stage-6-tint: #283442;
+  --color-stage-7-tint: #33313e;
+  --color-stage-8-tint: #3c2f39;
+  --color-on-stage: #111111;
+
+  --gradient-surface: linear-gradient(180deg, var(--color-surface), var(--color-surface-tint));
+  --gradient-wash:
+    radial-gradient(60% 80% at 50% 0%, rgb(81 80 255 / 0.12), transparent 70%), var(--color-canvas);
+
+  --shadow-card: 0 0 0 1px var(--color-border-hairline), 0 0 32px rgb(81 80 255 / 0.1);
+  --shadow-raised: 0 0 0 1px var(--color-border-control), 0 0 40px rgb(81 80 255 / 0.14);
+  --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-card-hover: 0 0 0 1px var(--color-border-control), 0 0 44px rgb(81 80 255 / 0.18);
+}
+
+/* No-JavaScript fallback: same values as the dark block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+
+    --color-canvas: #111111;
+    --color-surface: #1e1f25;
+    --color-surface-raised: #26272d;
+    --color-ink: #f4f4f7;
+    --color-ink-muted: #a1a1b5;
+    --color-accent: #5150ff;
+    --color-accent-soft: #7877ff;
+    --color-accent-text: #8f8eff;
+    --color-on-accent: #ffffff;
+    --color-border-hairline: #2e2f37;
+    --color-border-control: #6f7086;
+    --color-kind-border: #a1a1b5;
+    --color-inverse-surface: #f4f4f7;
+    --color-on-inverse: #111111;
+    --color-focus: #7877ff;
+    --color-focus-halo: rgb(81 80 255 / 0.34);
+
+    --color-signal-yellow: #ffe11c;
+    --color-signal-lime: #6fff1c;
+    --color-signal-orange: #ffac1c;
+    --color-signal-red: #ff1c1c;
+
+    --color-surface-tint: #23242b;
+    --color-placeholder: #9a9bb0;
+    --color-danger: #ff8a80;
+    --color-danger-tint: #3a2226;
+    --shadow-nav: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px rgb(0 0 0 / 0.35);
+    --shadow-soft: 0 0 0 1px var(--color-border-hairline), 0 8px 24px rgb(0 0 0 / 0.35);
+    --shadow-soft-hover: 0 0 0 1px var(--color-border-control), 0 14px 32px rgb(0 0 0 / 0.45);
+
+    --color-stage-1: #ff8a80;
+    --color-stage-2: #ffab66;
+    --color-stage-3: #e6c34a;
+    --color-stage-4: #7fd68a;
+    --color-stage-5: #4fd1c1;
+    --color-stage-6: #64b5f6;
+    --color-stage-7: #b39ddb;
+    --color-stage-8: #f48fb1;
+    --color-stage-1-tint: #3e2e32;
+    --color-stage-2-tint: #3e332e;
+    --color-stage-3-tint: #3a362a;
+    --color-stage-4-tint: #2c3933;
+    --color-stage-5-tint: #253839;
+    --color-stage-6-tint: #283442;
+    --color-stage-7-tint: #33313e;
+    --color-stage-8-tint: #3c2f39;
+    --color-on-stage: #111111;
+
+    --gradient-surface: linear-gradient(180deg, var(--color-surface), var(--color-surface-tint));
+    --gradient-wash:
+      radial-gradient(60% 80% at 50% 0%, rgb(81 80 255 / 0.12), transparent 70%),
+      var(--color-canvas);
+
+    --shadow-card: 0 0 0 1px var(--color-border-hairline), 0 0 32px rgb(81 80 255 / 0.1);
+    --shadow-raised: 0 0 0 1px var(--color-border-control), 0 0 40px rgb(81 80 255 / 0.14);
+    --shadow-inset: inset 0 1px 0 rgb(255 255 255 / 0.05);
+    --shadow-card-hover: 0 0 0 1px var(--color-border-control), 0 0 44px rgb(81 80 255 / 0.18);
+  }
+}
+
+/* Typography, shape, focus, motion, spacing (identical in both Themes) */
+:root {
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+
+  --text-body: 15px;
+  --text-label: 14px;
+  --text-small: 12.5px;
+  --text-title: clamp(28px, 1.2rem + 1.6vw, 34px);
+  --text-hero: clamp(40px, 1.25rem + 6vw, 80px);
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  --tracking-body: -0.02em;
+  --tracking-heading: -0.025em;
+  --tracking-hero: -0.03em;
+  --leading-body: 1.55;
+  --leading-heading: 1.1;
+
+  --radius-pill: 999px;
+  --radius-card-xl: 40px;
+  --radius-card-lg: 28px;
+  --radius-card: 20px;
+  --radius-inner-lg: 17px;
+  --radius-inner: 12px;
+  --radius-inner-sm: 6px;
+
+  --border-hairline: 1px solid var(--color-border-hairline);
+
+  /* Focus ring (DD15): solid outline carries the 3:1 contrast, the halo keeps the 34% accent look. */
+  --focus-outline: 2px solid var(--color-focus);
+  --focus-outline-offset: 2px;
+  --focus-halo: 0 0 0 4px var(--color-focus-halo);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-enter: 300ms;
+  --duration-move: 420ms;
+  --duration-reveal: 520ms;
+  --duration-color: 180ms;
+  --ease-color: ease-out;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --space-10: 128px;
+
+  --touch-target: 44px;
+
+  /* Always-dark band surfaces and their inverted call to action (same in both Themes) */
+  --color-band-surface: #111111;
+  --color-band-module: #1e1f25;
+  --color-band-ink: #f4f4f7;
+  --color-band-ink-muted: #c9c9d6;
+  --color-band-cta: #ffffff;
+  --color-band-on-cta: #111111;
+  /* Vivid surfaces: dark floating nav, gradient hero, and gradient cards. White text on all. */
+  --color-nav-surface: #16161d;
+  --color-dialog-scrim: rgb(10 8 30 / 0.55);
+  --color-logo-1: #e0338c;
+  --color-logo-2: #6e1edc;
+  --color-logo-3: #1e5bff;
+  --color-nav-ink: #ffffff;
+  --color-nav-ink-muted: #c4c4d4;
+  --color-vivid-ink: #ffffff;
+  --color-vivid-ink-muted: #e6e4f5;
+  --color-vivid-chip: rgb(255 255 255 / 0.14);
+  --color-vivid-chip-border: rgb(255 255 255 / 0.28);
+  --color-accent-pink: #e0338c;
+  --gradient-hero:
+    radial-gradient(70% 90% at 0% 100%, rgb(232 40 120 / 0.85), transparent 60%),
+    radial-gradient(60% 80% at 100% 20%, rgb(40 90 255 / 0.9), transparent 60%),
+    radial-gradient(80% 90% at 50% 0%, rgb(110 30 220 / 0.95), transparent 70%),
+    linear-gradient(135deg, #3a0ca3, #2a1aa8 50%, #1e3bd6);
+  --gradient-card-1:
+    radial-gradient(90% 60% at 50% 0%, rgb(236 72 153 / 0.75), transparent 70%),
+    linear-gradient(180deg, #5b1d5f, #1d1030);
+  --gradient-card-2:
+    radial-gradient(90% 60% at 50% 0%, rgb(81 80 255 / 0.55), transparent 70%),
+    linear-gradient(180deg, #1c1c26, #0e0e14);
+  --gradient-card-3:
+    radial-gradient(90% 60% at 50% 0%, rgb(160 90 255 / 0.75), transparent 70%),
+    linear-gradient(180deg, #3d1f78, #160f33);
+  --gradient-card-4:
+    radial-gradient(90% 60% at 50% 0%, rgb(40 140 255 / 0.7), transparent 70%),
+    linear-gradient(180deg, #123a7a, #0b1430);
+  --shadow-vivid: 0 24px 60px rgb(60 20 160 / 0.35);
+
+  /* Polish (Requirements 41, 43, 46) */
+  --nav-offset: 84px;
+  --press-scale: 0.98;
+  --lift-card: -3px;
+  --lift-stage: -4px;
+}

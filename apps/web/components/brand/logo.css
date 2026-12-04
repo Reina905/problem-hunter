@@ -1,0 +1,23 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.logo-mark {
+  flex: none;
+}
+.logo-stop-1 {
+  stop-color: var(--color-logo-1);
+}
+.logo-stop-2 {
+  stop-color: var(--color-logo-2);
+}
+.logo-stop-3 {
+  stop-color: var(--color-logo-3);
+}
+.logo-glyph {
+  stroke: var(--color-vivid-ink);
+}
+.logo-spark {
+  fill: var(--color-vivid-ink);
+}

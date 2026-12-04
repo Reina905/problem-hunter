@@ -33,6 +33,8 @@ export interface CreateResearchSessionResult {
   readonly session: SessionView;
   /** Present only when a new Anonymous_Session was created; returned exactly once. */
   readonly anonymousCredential?: string;
+  /** Present only for Anonymous_Sessions (new or existing): the server-side expiry. */
+  readonly anonymousExpiresAt?: Date;
 }
 
 export function makeCreateResearchSession(
@@ -47,6 +49,7 @@ export function makeCreateResearchSession(
     const now = deps.clock.now();
     let owner: Owner;
     let anonymousCredential: string | undefined;
+    let anonymousExpiresAt: Date | undefined;
 
     if (principal.kind === "user") {
       owner = { kind: "user", userId: principal.userId };
@@ -57,11 +60,13 @@ export function makeCreateResearchSession(
         throw new ApplicationError("AUTHENTICATION_REQUIRED");
       }
       owner = { kind: "anonymous", anonymousSessionId: record.id };
+      anonymousExpiresAt = record.expiresAt;
     } else {
       const anonymousSessionId = deps.ids.nextId();
       anonymousCredential = deps.credentials.generate();
       const credentialHash = await deps.hasher.hash(anonymousCredential);
       const expiresAt = new Date(now.getTime() + deps.settings.anonymousSessionTtlSeconds * 1000);
+      anonymousExpiresAt = expiresAt;
       await deps.anonymousRepo.create({
         id: anonymousSessionId,
         credentialHash,
@@ -98,8 +103,10 @@ export function makeCreateResearchSession(
     }
 
     const view = toSessionView(session);
-    return anonymousCredential === undefined
-      ? { session: view }
-      : { session: view, anonymousCredential };
+    return {
+      session: view,
+      ...(anonymousCredential === undefined ? {} : { anonymousCredential }),
+      ...(anonymousExpiresAt === undefined ? {} : { anonymousExpiresAt }),
+    };
   };
 }

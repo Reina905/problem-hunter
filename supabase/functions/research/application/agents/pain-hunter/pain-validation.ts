@@ -226,35 +226,47 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
               truncated = true;
             }
           } else {
-            const response = await services.analyze(
-              {
-                systemInstruction: VALIDATION_SYSTEM_INSTRUCTION,
-                untrustedContent: [...parts.parts],
-                outputSchema: ValidationOutputSchema,
-              },
-              {
-                agentType: PAIN_HUNTER_AGENT_TYPE,
+            let response;
+            try {
+              response = await services.analyze(
+                {
+                  systemInstruction: VALIDATION_SYSTEM_INSTRUCTION,
+                  untrustedContent: [...parts.parts],
+                  outputSchema: ValidationOutputSchema,
+                },
+                {
+                  agentType: PAIN_HUNTER_AGENT_TYPE,
+                  promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.validation,
+                  outputSchemaVersion: String(PAIN_HUNTER_OUTPUT_SCHEMA_VERSION),
+                },
+              );
+            } catch (error) {
+              // Earlier attempts retry the whole stage. On the last one, an unavailable model
+              // must not discard the stage: the candidate is classified from the evidence it
+              // already has and the research records that the stage was cut short.
+              if (!runtime.isLastAttempt || !isTransientProviderFailure(error)) throw error;
+              runtime.limitations.add("stage_truncated");
+              truncated = true;
+            }
+            if (response !== undefined) {
+              await deps.runs.recordRun(sessionId, STAGE, {
+                model: response.model,
                 promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.validation,
-                outputSchemaVersion: String(PAIN_HUNTER_OUTPUT_SCHEMA_VERSION),
-              },
-            );
-            await deps.runs.recordRun(sessionId, STAGE, {
-              model: response.model,
-              promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.validation,
-            });
-            const reviewed = reviewOutput(response.value, {
-              runtime,
-              handleMap,
-              allowedHandles: parts.handles,
-              snippetsFor: (canonicalUrl) => snippets.get(canonicalUrl) ?? [],
-              maxExcerptChars: settings.evidenceExcerptMaxChars,
-            });
-            evidence.push(...reviewed.evidence);
-            claims.push(...reviewed.claims);
-            // 13.5: the only value taken from the model. Withheld when it reports no evidence.
-            estimatedIntensity = response.value.insufficientEvidence
-              ? null
-              : response.value.intensity;
+              });
+              const reviewed = reviewOutput(response.value, {
+                runtime,
+                handleMap,
+                allowedHandles: parts.handles,
+                snippetsFor: (canonicalUrl) => snippets.get(canonicalUrl) ?? [],
+                maxExcerptChars: settings.evidenceExcerptMaxChars,
+              });
+              evidence.push(...reviewed.evidence);
+              claims.push(...reviewed.claims);
+              // 13.5: the only value taken from the model. Withheld when it reports no evidence.
+              estimatedIntensity = response.value.insufficientEvidence
+                ? null
+                : response.value.intensity;
+            }
           }
         }
 
@@ -312,6 +324,16 @@ function pickEntries(
   const language = languages[0];
   if (fallback === undefined || language === undefined || queryAllotment <= 0) return [];
   return [{ sourceType: fallback, depth: "basic", language }];
+}
+
+function isTransientProviderFailure(error: unknown): boolean {
+  return (
+    error instanceof ProviderError &&
+    (error.code === "UNAVAILABLE" ||
+      error.code === "RATE_LIMITED" ||
+      error.code === "TIMEOUT" ||
+      error.code === "NETWORK_ERROR")
+  );
 }
 
 function isSourceSpecificFailure(error: unknown): boolean {

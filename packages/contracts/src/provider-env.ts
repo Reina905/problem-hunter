@@ -29,6 +29,8 @@ export const ProviderEnvSchema = z.object({
   PROVIDER_MAX_RESPONSE_BYTES: positiveSafeInt,
   LLM_MAX_INPUT_CHARS: positiveSafeInt,
   LLM_MAX_OUTPUT_TOKENS: positiveSafeInt,
+  /** Optional reasoning effort sent to Gemini. Unset leaves the model default. */
+  LLM_THINKING_LEVEL: z.enum(["minimal", "low", "medium", "high"]).optional(),
   EXTRACTION_MAX_CONTENT_CHARS: positiveSafeInt,
 });
 export type ProviderEnv = z.infer<typeof ProviderEnvSchema>;

@@ -8,3 +8,5 @@ supabase/.branches/
 supabase/.temp/
 .kiro/
 doc/
+test-results/
+playwright-report/

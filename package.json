@@ -17,6 +17,7 @@
     "format": "prettier --write .",
     "test": "vitest run && node scripts/run-deno.mjs test",
     "test:providers:live": "vitest run --config vitest.live.config.mjs",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "test:db": "node scripts/run-db-tests.mjs",
     "check:migrations": "node scripts/check-migration-safety.ts",
     "check:hooks": "node scripts/check-hooks.ts",
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@supabase/supabase-js": "^2.120.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",

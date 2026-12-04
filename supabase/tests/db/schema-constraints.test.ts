@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { seedApplicationRows } from "./application-helpers.ts";
 import { provisionTestDatabase, seedResearchChain } from "./helpers.ts";
 import type { SeededResearch, TestDatabase } from "./helpers.ts";
 
@@ -41,6 +42,7 @@ const ALL_TABLES = [
   "audience_profiles",
   "research_limitations",
   "stage_checkpoints",
+  "export_usage",
 ] as const;
 
 const CACHE_TABLES = [
@@ -77,6 +79,7 @@ async function sqlState(sql: string, params: readonly unknown[] = []): Promise<s
 beforeAll(async () => {
   db = await provisionTestDatabase();
   seeded = await seedResearchChain(db.client);
+  await seedApplicationRows(db.client);
 });
 
 afterAll(async () => {
@@ -84,7 +87,7 @@ afterAll(async () => {
 });
 
 describe("schema structure", () => {
-  it("has exactly the thirty-two expected tables in public", async () => {
+  it("has exactly the thirty-three expected tables in public", async () => {
     const { rows } = await db.client.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,

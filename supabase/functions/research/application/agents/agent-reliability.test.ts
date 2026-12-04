@@ -441,7 +441,10 @@ const TRANSIENT: readonly {
 ];
 
 describe("a transient provider failure at each stage", () => {
-  const cases = STAGES.flatMap((stage) => TRANSIENT.map((t) => [stage, t] as const));
+  // Pain validation degrades instead of failing on the last attempt; it has its own test below.
+  const cases = STAGES.filter((stage) => stage !== "pain_validation").flatMap((stage) =>
+    TRANSIENT.map((t) => [stage, t] as const),
+  );
 
   it.each(cases)(
     "%s / %j: retries without completing, then fails the session",
@@ -467,6 +470,20 @@ describe("a transient provider failure at each stage", () => {
     },
   );
 
+  it.each(TRANSIENT)(
+    "pain_validation / $code: retries, then completes truncated on the last attempt",
+    async (t) => {
+      const first = await prepare("pain_validation", 1);
+      first.world.setFault({ type: "provider", code: t.code });
+      expect(await first.deliver()).toBe("retried");
+      expect(await first.status()).toBe("pain_validation");
+      const last = await prepare("pain_validation", MAX_ATTEMPTS);
+      last.world.setFault({ type: "provider", code: t.code });
+      expect(await last.deliver()).toBe("executed");
+      expect(last.world.checkpoints.isComplete(last.world.id, "pain_validation")).toBe(true);
+      expect(await last.status()).not.toBe("failed");
+    },
+  );
   it("recovers on the next delivery once the provider answers, with the session still at the stage", async () => {
     const stage: ResearchStage = "pain_discovery";
     const p = await prepare(stage, 1);

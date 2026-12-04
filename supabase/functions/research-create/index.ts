@@ -148,6 +148,10 @@ export function makeResearchCreateHandler(
       ...(result.anonymousCredential === undefined
         ? {}
         : { anonymousCredential: result.anonymousCredential }),
+      // Anonymous responses only (Requirement 39.2); the use case omits it for a user.
+      ...(principal.kind === "anonymous" && result.anonymousExpiresAt !== undefined
+        ? { anonymousExpiresAt: result.anonymousExpiresAt.toISOString() }
+        : {}),
     };
     return jsonResponse(payload, 201, req, origins);
   }

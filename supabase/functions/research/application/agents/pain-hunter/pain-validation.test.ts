@@ -397,6 +397,34 @@ describe("pain validation handler", () => {
     expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(false);
   });
 
+  it("retries the stage when the model is unavailable and attempts remain", async () => {
+    const t = await setup();
+    t.llm.failAlways("UNAVAILABLE");
+    await expect(t.handler.execute(t.context)).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    expect(painPointRows(t.data)[0]?.validationStatus).toBe("candidate");
+    expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(false);
+  });
+  it.each(["UNAVAILABLE", "RATE_LIMITED", "TIMEOUT"] as const)(
+    "on the last attempt a %s model classifies the candidate and completes, marked truncated",
+    async (code) => {
+      const t = await setup();
+      t.llm.failAlways(code);
+      const outcome = await t.handler.execute({ ...t.context, attempt: SETTINGS.stageMaxAttempts });
+      expect(outcome).toBe("completed");
+      expect(painPointRows(t.data).map((row) => row.validationStatus)).not.toContain("candidate");
+      expect(painPointRows(t.data)[0]?.estimatedIntensity).toBeNull();
+      expect(limitations(t.data)).toMatchObject({ stage_truncated: 1 });
+      expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(true);
+    },
+  );
+  it("still fails on the last attempt for a permanent provider error", async () => {
+    const t = await setup();
+    t.llm.failAlways("AUTHENTICATION_FAILED");
+    await expect(
+      t.handler.execute({ ...t.context, attempt: SETTINGS.stageMaxAttempts }),
+    ).rejects.toMatchObject({ code: "AUTHENTICATION_FAILED" });
+    expect(t.checkpoints.isComplete(t.sessionId, "pain_validation")).toBe(false);
+  });
   it("leaves one set of rows and makes no new call when the stage is delivered twice", async () => {
     const t = await setup();
     t.llm.script(validationResponse());

@@ -859,7 +859,7 @@ Workflow:
 
 ### 13.5 Supabase Realtime
 
-It will allow the application to display research status.
+It will allow the application to display research status to registered users through a private broadcast channel scoped to their own session. Anonymous visitors hold no Supabase Auth identity and therefore no Realtime channel. They read the same progress by polling `research-status` every 2 to 3 seconds.
 
 Statuses:
 
@@ -1014,7 +1014,7 @@ The application follows four steps. Visual quality is a product requirement: the
 
 1. **Home.** Explains the product and the problems it solves in an attractive, visual way. It must not show invented statistics, testimonials, or user counts.
 2. **Discover a Problem.** A form with Region, Audience, and Languages (required) and Industry (optional). The user does not choose a research scope or information sources: the system always uses the default scope and selects the sources. Submitting it starts the research without registration.
-3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, the sources found, and the sources reused from the cache, driven by Realtime status updates.
+3. **Research in progress.** An engaging progress experience while the agents work. It shows the current stage, the agent working, the sources found, and the sources reused from the cache. Registered users receive Realtime updates. Anonymous visitors receive the same progress by polling `research-status` every 2 to 3 seconds.
 4. **Results.** Each discovered pain point appears with its opportunity or opportunities (one pain point may have several). Each opportunity card shows a short description and a "See more" action that opens the full opportunity.
 
 ### 15.5 Opportunity Presentation
@@ -1141,6 +1141,7 @@ Operations will be implemented through Supabase Edge Functions.
 - `GET /functions/v1/research-status`
 - `GET /functions/v1/research-results`
 - `POST /functions/v1/research-save`
+- `GET /functions/v1/research-library`
 
 **Pain Points**
 
@@ -1173,7 +1174,7 @@ Operations will be implemented through Supabase Edge Functions.
 
 Cache administration operations will be exclusively server-side. These names represent conceptual routes and may be adjusted during implementation. All endpoints must validate permissions, usage limits, and record ownership.
 
-Route ownership by spec: Spec 4 owns `research-create`, `research-status`, the stage worker, `cache-stats` and `cache-invalidate`. Spec 5 owns `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence` and `opportunity-audit`. Spec 6 owns `research-save`, `generate-specification` and `export-kiro-spec`. Spec 7 verifies all of them.
+Route ownership by spec: Spec 4 owns `research-create`, `research-status`, the stage worker, `cache-stats` and `cache-invalidate`. Spec 5 owns `research-results`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence` and `opportunity-audit`. Spec 6 owns `research-save`, `research-library` (the list of a registered user's research sessions, required by the Personal Research Library), `generate-specification` and `export-kiro-spec`. Spec 7 verifies all of them.
 
 ---
 
@@ -1404,7 +1405,7 @@ No adapters will be implemented unless they are necessary for the product to fun
 - Implement Kiro Spec Export.
 - Implement optional registration.
 - Test research saving.
-- Implement basic cache statistics.
+- Verify basic cache statistics through the server-side `cache-stats` route. The interface shows only the per-session count of sources reused from the cache.
 - Test invalidation and expiration.
 - Optimize usage limits.
 - Prepare demonstration.

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { seedApplicationRows } from "./application-helpers.ts";
 import {
   captureErrorAsRole,
   provisionTestDatabase,
@@ -44,6 +45,7 @@ const TABLES = [
   "audience_profiles",
   "research_limitations",
   "stage_checkpoints",
+  "export_usage",
 ] as const;
 
 const ROLES: readonly ClientRole[] = ["anon", "authenticated"];
@@ -56,13 +58,14 @@ describe("RLS deny-by-default", () => {
     // Seed rows so that "zero rows" is meaningful: data exists, roles must not see it.
     await seedResearchChain(db.client);
     await seedCacheRows(db.client);
+    await seedApplicationRows(db.client);
   });
 
   afterAll(async () => {
     await db?.drop();
   });
 
-  it("covers exactly the thirty-two tables in public", async () => {
+  it("covers exactly the thirty-three tables in public", async () => {
     const { rows } = await db.client.query<{ relname: string }>(
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') ORDER BY c.relname`,

@@ -47,3 +47,9 @@ jobs:
       - run: supabase start -x studio,imgproxy,inbucket,vector,analytics,edge-runtime
 
       - run: pnpm check
+
+      # End-to-end suite. The browser download is needed only here, so
+      # `pnpm test` and `pnpm check` never require Playwright browsers.
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - run: pnpm test:e2e

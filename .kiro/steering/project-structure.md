@@ -119,7 +119,7 @@ Contains Supabase Edge Functions.
 
 Research Engine execution and agent orchestration must remain within this backend environment.
 
-Public API operations are exposed as Edge Functions under `/functions/v1/`. The spec-project document lists these conceptual routes: `research-create`, `research-status`, `research-results`, `research-save`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, `opportunity-audit`, `generate-specification`, `export-kiro-spec`, `cache-stats`, and `cache-invalidate`. Names may change during implementation, and related routes may share one function. The spec that owns each route is listed in `spec-roadmap.md`. Cache administration endpoints are server-side only. Every endpoint must validate permissions, usage limits, and record ownership.
+Public API operations are exposed as Edge Functions under `/functions/v1/`. The spec-project document lists these conceptual routes: `research-create`, `research-status`, `research-results`, `research-save`, `research-library`, `pain-points`, `pain-point-detail`, `market-analysis`, `opportunities`, `opportunity-detail`, `evidence`, `opportunity-audit`, `generate-specification`, `export-kiro-spec`, `cache-stats`, and `cache-invalidate`. Names may change during implementation, and related routes may share one function. The spec that owns each route is listed in `spec-roadmap.md`. Cache administration endpoints are server-side only. Every endpoint must validate permissions, usage limits, and record ownership.
 
 ### supabase/functions/research/
 
