@@ -73,6 +73,14 @@ describe("runSave", () => {
     expect(s.saveResearch).toHaveBeenCalledTimes(2);
   });
 
+  it("already_saved: converts the hint like a save and clears the Pending_Save", async () => {
+    const s = setup([err("server", { alreadySaved: true })]);
+    expect(await runSave(ID, s)).toBe("already_saved");
+    expect(SAVE_MESSAGES.already_saved).toBe("This project was already saved.");
+    expect(s.hints.get(ID)?.kind).toBe("user");
+    expect(s.hints.getPendingSave()).toBeNull();
+    expect(s.clearCredential).toHaveBeenCalledTimes(1);
+  });
   it("sign_in_again: keeps the Pending_Save", async () => {
     const s = setup([err("authentication")]);
     expect(await runSave(ID, s)).toBe("sign_in_again");
@@ -89,6 +97,6 @@ describe("runSave", () => {
 
   it("has a message for every outcome", () => {
     expect(SAVE_MESSAGES.saved).toBe("Saved");
-    expect(Object.keys(SAVE_MESSAGES)).toHaveLength(5);
+    expect(Object.keys(SAVE_MESSAGES)).toHaveLength(6);
   });
 });

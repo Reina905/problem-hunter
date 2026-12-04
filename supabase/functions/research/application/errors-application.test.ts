@@ -8,6 +8,7 @@ const NEW_CODES: readonly ErrorCode[] = [
   "UNSUPPORTED_MEDIA_TYPE",
   "METHOD_NOT_ALLOWED",
   "ANONYMOUS_ACCESS_EXPIRED",
+  "ALREADY_SAVED",
 ];
 
 describe("application error codes", () => {

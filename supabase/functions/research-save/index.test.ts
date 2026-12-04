@@ -155,15 +155,19 @@ describe("research-save", () => {
       expect(body.session.isSaved).toBe(true);
     });
 
-    it("answers a repeated save with 200 and changes no stored value", async () => {
+    it("answers a repeated save with 409 ALREADY_SAVED and changes no stored value", async () => {
       const { handler, harness } = setup();
       const session = await harness.seedSession({ owner: { kind: "user", userId: "user-1" } });
       const first = await handler(post({ sessionId: session.id }, asUser("token-1")));
+      expect(first.status).toBe(200);
       const stored = await harness.repo.findById(session.id);
       harness.clock.advanceSeconds(60);
       const second = await handler(post({ sessionId: session.id }, asUser("token-1")));
-      expect(second.status).toBe(200);
-      expect(await second.json()).toEqual(await first.json());
+      expect(second.status).toBe(409);
+      expect(await second.json()).toEqual({
+        code: "ALREADY_SAVED",
+        message: "This project was already saved.",
+      });
       expect(await harness.repo.findById(session.id)).toEqual(stored);
     });
 
@@ -180,14 +184,15 @@ describe("research-save", () => {
       expect((await response.json()).session.isSaved).toBe(true);
       const stored = await harness.repo.findById(created.sessionId);
       expect(stored?.owner).toEqual({ kind: "user", userId: "user-1" });
-      // Repeating the transfer is idempotent for the same user.
+      // Repeating the transfer is rejected: the project is already saved.
       const again = await handler(
         post(
           { sessionId: created.sessionId },
           asUser("token-1", { "x-anonymous-credential": created.credential }),
         ),
       );
-      expect(again.status).toBe(200);
+      expect(again.status).toBe(409);
+      expect((await again.json()).code).toBe("ALREADY_SAVED");
     });
 
     it("answers a user-owned session with a stale credential header with 200", async () => {
@@ -295,7 +300,7 @@ describe("research-save", () => {
       expect(owner).toEqual({ kind: "user", userId: a.status === 200 ? "user-1" : "user-2" });
     });
 
-    it("answers two concurrent transfers by the same user with 200 and one owner", async () => {
+    it("answers two concurrent transfers by the same user with one owner and no failure", async () => {
       const { handler, harness } = setup();
       const created = await harness.createAnonymousSession();
       const headers = { "x-anonymous-credential": created.credential };
@@ -303,7 +308,11 @@ describe("research-save", () => {
         handler(post({ sessionId: created.sessionId }, asUser("token-1", headers))),
         handler(post({ sessionId: created.sessionId }, asUser("token-1", headers))),
       ]);
-      expect(results.map((r) => r.status)).toEqual([200, 200]);
+      // The first transfer wins; the second sees the project already saved (409) or, when it
+      // runs before the first finishes saving, repeats the same final state (200).
+      const statuses = results.map((r) => r.status);
+      expect(statuses).toContain(200);
+      expect(statuses.every((status) => status === 200 || status === 409)).toBe(true);
       expect((await harness.repo.findById(created.sessionId))?.owner).toEqual({
         kind: "user",
         userId: "user-1",

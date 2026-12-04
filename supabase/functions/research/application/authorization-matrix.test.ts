@@ -111,11 +111,13 @@ describe("GetResearchStatus authorization matrix", () => {
 });
 
 describe("SaveResearchSession authorization matrix", () => {
-  it("lets the owner save, and a repeat changes nothing", async () => {
+  it("lets the owner save once, and a repeat is rejected with ALREADY_SAVED", async () => {
     const { h, owner, ownedByUser } = await setup();
     const first = await h.saveResearchSession(ownedByUser.id, owner);
     expect(first.isSaved).toBe(true);
-    expect(await h.saveResearchSession(ownedByUser.id, owner)).toEqual(first);
+    expect((await rejection(() => h.saveResearchSession(ownedByUser.id, owner))).code).toBe(
+      "ALREADY_SAVED",
+    );
   });
 
   it("lets the credential's anonymous owner transfer the session to the saving user", async () => {

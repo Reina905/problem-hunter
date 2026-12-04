@@ -275,6 +275,7 @@ const APPLICATION_STATUS_BY_CODE: Readonly<Record<string, number>> = {
   UNSUPPORTED_MEDIA_TYPE: 415,
   METHOD_NOT_ALLOWED: 405,
   ANONYMOUS_ACCESS_EXPIRED: 401,
+  ALREADY_SAVED: 409,
 };
 
 export function statusForApplicationErrorCode(code: string): number {

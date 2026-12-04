@@ -25,16 +25,17 @@ describe("saveResearchSession", () => {
       expect((await h.repo.findById(seeded.id))?.isSaved).toBe(true);
     });
 
-    it("repeat save returns the same view and changes no state", async () => {
+    it("repeat save is rejected with ALREADY_SAVED and changes no state", async () => {
       const h = makeTestHarness();
       const seeded = await h.seedSession({ owner: { kind: "user", userId: "user-1" } });
-      const first = await h.saveResearchSession(seeded.id, h.userPrincipal("user-1"));
+      await h.saveResearchSession(seeded.id, h.userPrincipal("user-1"));
       const stored = await h.repo.findById(seeded.id);
 
       h.clock.advanceSeconds(60);
-      const second = await h.saveResearchSession(seeded.id, h.userPrincipal("user-1"));
 
-      expect(second).toEqual(first);
+      expect(await codeOf(h.saveResearchSession(seeded.id, h.userPrincipal("user-1")))).toBe(
+        "ALREADY_SAVED",
+      );
       expect(await h.repo.findById(seeded.id)).toEqual(stored);
     });
 

@@ -23,6 +23,8 @@ export interface ClientError {
   readonly message: string;
   /** Set only for 401 with the code ANONYMOUS_ACCESS_EXPIRED. */
   readonly anonymousAccessExpired?: true;
+  /** Set only for 409 with the code ALREADY_SAVED from research-save. */
+  readonly alreadySaved?: true;
   /** Set for a 429 from research-create. */
   readonly activeResearchLimit?: true;
   /** 1..604800, from a valid Retry-After on a 429 or 503 only. */
@@ -90,6 +92,9 @@ export function toClientError(
     message: CLIENT_ERROR_MESSAGES[kind],
     ...(status === 401 && code === "ANONYMOUS_ACCESS_EXPIRED"
       ? { anonymousAccessExpired: true as const }
+      : {}),
+    ...(status === 409 && code === "ALREADY_SAVED" && route === "research-save"
+      ? { alreadySaved: true as const }
       : {}),
     ...(status === 429 && route === "research-create"
       ? { activeResearchLimit: true as const }

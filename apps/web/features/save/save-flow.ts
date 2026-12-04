@@ -2,7 +2,12 @@ import type { ApiClient } from "../../lib/api-client.ts";
 import type { HintStore, OwnershipHint } from "../../lib/hint-store.ts";
 
 export type SaveOutcome =
-  "saved" | "cannot_save_here" | "anonymous_access_expired" | "sign_in_again" | "failed";
+  | "saved"
+  | "already_saved"
+  | "cannot_save_here"
+  | "anonymous_access_expired"
+  | "sign_in_again"
+  | "failed";
 
 export interface RunSaveDeps {
   readonly api: ApiClient;
@@ -34,6 +39,17 @@ export async function runSave(sessionId: string, deps: RunSaveDeps): Promise<Sav
     return "saved";
   }
   const { error } = result;
+  if (error.alreadySaved === true) {
+    // The research is already in the library (for example a repeated click or a retry
+    // after a lost response), so the browser's ownership hint becomes a user hint.
+    if (hints.get(sessionId) === null) {
+      hints.record({ sessionId, kind: "user", recordedAt: Date.now() });
+    }
+    const { lastAnonymousRemoved } = hints.convertToUser(sessionId);
+    hints.clearPendingSave();
+    if (lastAnonymousRemoved) await api.clearCredential();
+    return "already_saved";
+  }
   if (error.kind === "not_found") {
     hints.delete(sessionId);
     hints.clearPendingSave();
@@ -49,6 +65,7 @@ export async function runSave(sessionId: string, deps: RunSaveDeps): Promise<Sav
 
 export const SAVE_MESSAGES: Readonly<Record<SaveOutcome, string>> = {
   saved: "Saved",
+  already_saved: "This project was already saved.",
   cannot_save_here: "This research cannot be saved from this browser.",
   anonymous_access_expired: "Your anonymous access to this research has expired.",
   sign_in_again: "Please sign in again to save this research.",

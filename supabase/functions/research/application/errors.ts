@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   "UNSUPPORTED_MEDIA_TYPE",
   "METHOD_NOT_ALLOWED",
   "ANONYMOUS_ACCESS_EXPIRED",
+  "ALREADY_SAVED",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -31,6 +32,7 @@ export const SAFE_MESSAGES: Readonly<Record<ErrorCode, string>> = Object.freeze(
   UNSUPPORTED_MEDIA_TYPE: "The request content type is not supported.",
   METHOD_NOT_ALLOWED: "This method is not allowed for this endpoint.",
   ANONYMOUS_ACCESS_EXPIRED: "Your temporary access has expired. Please sign in again.",
+  ALREADY_SAVED: "This project was already saved.",
 });
 
 /**

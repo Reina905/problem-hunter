@@ -17,6 +17,7 @@ describe("statusForApplicationErrorCode", () => {
     expect(statusForApplicationErrorCode("UNSUPPORTED_MEDIA_TYPE")).toBe(415);
     expect(statusForApplicationErrorCode("METHOD_NOT_ALLOWED")).toBe(405);
     expect(statusForApplicationErrorCode("ANONYMOUS_ACCESS_EXPIRED")).toBe(401);
+    expect(statusForApplicationErrorCode("ALREADY_SAVED")).toBe(409);
   });
 
   it("falls back to statusForErrorCode for every other code", () => {

@@ -42,6 +42,13 @@ describe("toClientError status and code mapping", () => {
 });
 
 describe("flags", () => {
+  it("sets alreadySaved only for 409 ALREADY_SAVED from research-save", () => {
+    expect(toClientError(409, "ALREADY_SAVED", null, "research-save").alreadySaved).toBe(true);
+    expect(
+      toClientError(409, "ALREADY_SAVED", null, "research-delete").alreadySaved,
+    ).toBeUndefined();
+    expect(toClientError(409, "OTHER", null, "research-save").alreadySaved).toBeUndefined();
+  });
   it("sets anonymousAccessExpired only for 401 ANONYMOUS_ACCESS_EXPIRED", () => {
     expect(
       toClientError(401, "ANONYMOUS_ACCESS_EXPIRED", null, "research-save").anonymousAccessExpired,

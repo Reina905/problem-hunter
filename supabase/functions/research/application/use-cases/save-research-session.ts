@@ -18,7 +18,8 @@ export interface SaveResearchSessionDeps {
 /**
  * Saves a session for a registered user. With an `anonymousCredential`, first
  * transfers ownership from that Anonymous_Session to the user (Req 11).
- * Repeated saves change nothing. A stale or foreign ownership claim is
+ * A session that is already saved is rejected with ALREADY_SAVED and nothing changes.
+ * A stale or foreign ownership claim is
  * indistinguishable from a missing session (NOT_FOUND, Req 8.2).
  */
 export function makeSaveResearchSession(deps: SaveResearchSessionDeps) {
@@ -38,7 +39,7 @@ export function makeSaveResearchSession(deps: SaveResearchSessionDeps) {
       if (!current || !sameOwner(current.owner, userOwner)) {
         throw new ApplicationError("NOT_FOUND");
       }
-      if (current.isSaved) return toSessionView(current);
+      if (current.isSaved) throw new ApplicationError("ALREADY_SAVED");
       const saved = await deps.repo.setSaved(sessionId, true, now);
       if (!saved) throw new ApplicationError("NOT_FOUND");
       return toSessionView(saved);

@@ -39,7 +39,7 @@ export function SaveAction({
     setMessage("");
     try {
       const outcome = await runSave(sessionId, { api, hints, hint: hints.get(sessionId) });
-      if (outcome === "saved") setSaved(true);
+      if (outcome === "saved" || outcome === "already_saved") setSaved(true);
       setMessage(SAVE_MESSAGES[outcome]);
     } finally {
       inFlight.current = false;

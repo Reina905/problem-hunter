@@ -71,6 +71,7 @@ const ERROR_STATUS = {
   VALIDATION_FAILED: 400,
   AUTHENTICATION_REQUIRED: 401,
   ANONYMOUS_ACCESS_EXPIRED: 401,
+  ALREADY_SAVED: 409,
   NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405,
   RESEARCH_NOT_COMPLETE: 409,
@@ -82,6 +83,7 @@ const ERROR_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   VALIDATION_FAILED: "The request could not be validated.",
   AUTHENTICATION_REQUIRED: "Authentication is required for this action.",
   ANONYMOUS_ACCESS_EXPIRED: "Your temporary access has expired. Please sign in again.",
+  ALREADY_SAVED: "This project was already saved.",
   NOT_FOUND: "The requested research session was not found.",
   METHOD_NOT_ALLOWED: "This method is not allowed for this endpoint.",
   RESEARCH_NOT_COMPLETE: "This research has not finished yet.",
@@ -334,6 +336,7 @@ export function createFakeBackend(options: { readonly now?: () => number } = {})
     if (record === undefined) return apiError("NOT_FOUND");
     if (record.owner.kind === "user") {
       if (record.owner.userId !== identity.userId) return apiError("NOT_FOUND");
+      if (record.isSaved) return apiError("ALREADY_SAVED");
     } else {
       // Ownership transfer needs the anonymous credential of that session (Requirement 23).
       const credential = request.headers["x-anonymous-credential"];
