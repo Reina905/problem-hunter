@@ -15,6 +15,7 @@ import {
   loadCheckpoint,
   type AgentRuntime,
 } from "../shared/agent-runtime.ts";
+import { degradeAnalysis } from "../shared/degrade.ts";
 import { executePlan, type ResolvedPlanEntry } from "../shared/search-plan.ts";
 import { buildHandleMap } from "../shared/source-handles.ts";
 import {
@@ -233,23 +234,36 @@ export function makeAudienceResearchHandler(
         if (!decision.ok) {
           unit = profileFromConfiguration(context);
         } else {
-          const response = await context.services.analyze(
-            {
-              systemInstruction: AUDIENCE_SYSTEM_INSTRUCTION,
-              untrustedContent: buildParts(context, executed.results, settings.llmMaxInputChars),
-              outputSchema: AudienceOutputSchema,
-            },
-            {
-              agentType: PAIN_HUNTER_AGENT_TYPE,
+          let response;
+          try {
+            response = await context.services.analyze(
+              {
+                systemInstruction: AUDIENCE_SYSTEM_INSTRUCTION,
+                untrustedContent: buildParts(context, executed.results, settings.llmMaxInputChars),
+                outputSchema: AudienceOutputSchema,
+              },
+              {
+                agentType: PAIN_HUNTER_AGENT_TYPE,
+                promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.audience,
+                outputSchemaVersion: String(PAIN_HUNTER_OUTPUT_SCHEMA_VERSION),
+              },
+            );
+          } catch (error) {
+            // The profile only guides the searches that follow. When the model's answer cannot
+            // be used (malformed, budget refused, or unavailable on the last attempt), the
+            // research goes on with a profile built from the configuration alone.
+            if (degradeAnalysis(error, runtime) === null) throw error;
+            response = undefined;
+          }
+          if (response === undefined) {
+            unit = profileFromConfiguration(context);
+          } else {
+            await ports.runs.recordRun(sessionId, STAGE, {
+              model: response.model,
               promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.audience,
-              outputSchemaVersion: String(PAIN_HUNTER_OUTPUT_SCHEMA_VERSION),
-            },
-          );
-          await ports.runs.recordRun(sessionId, STAGE, {
-            model: response.model,
-            promptVersion: PAIN_HUNTER_PROMPT_VERSIONS.audience,
-          });
-          unit = profileFromAnalysis(response.value, context, runtime);
+            });
+            unit = profileFromAnalysis(response.value, context, runtime);
+          }
         }
       }
 

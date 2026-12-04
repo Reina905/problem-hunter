@@ -13,6 +13,7 @@ import type {
   StageOutcome,
 } from "../../ports/stage-handler.ts";
 import { ProviderError } from "../../provider-error.ts";
+import { isBudgetRefusal } from "../shared/degrade.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
   advanceCheckpoint,
@@ -261,11 +262,19 @@ export async function runClaimAuditPhase(input: AuditPhaseInput): Promise<AuditP
             };
           }
         } catch (error) {
-          if (!(error instanceof ProviderError)) throw error;
-          if (error.code === "CONTENT_BLOCKED") {
-            state = { row, inPool: true, content: null, hash: "", determined: "inaccessible" };
+          if (isBudgetRefusal(error)) {
+            // No more pages can be read: the claim stays unverified (Needs Review), which
+            // is the honest result. The audit goes on with the pages already read.
+            if (runtime.limitations.count("allotment_exhausted") === 0) {
+              runtime.limitations.add("allotment_exhausted");
+            }
+          } else {
+            if (!(error instanceof ProviderError)) throw error;
+            if (error.code === "CONTENT_BLOCKED") {
+              state = { row, inPool: true, content: null, hash: "", determined: "inaccessible" };
+            }
+            // Any other Provider_Error leaves the accessibility `unchecked` (Requirement 20.3).
           }
-          // Any other Provider_Error leaves the accessibility `unchecked` (Requirement 20.3).
         }
       }
     }
@@ -403,33 +412,51 @@ export async function runClaimAuditPhase(input: AuditPhaseInput): Promise<AuditP
 
     if (toJudge.length > 0) {
       if (allow("analysis")) {
-        const response = await services.analyze(
-          {
-            systemInstruction: CLAIM_JUDGMENTS_SYSTEM_INSTRUCTION,
-            untrustedContent: parts,
-            outputSchema: ClaimJudgmentsOutputSchema,
-            temperature: 0,
-          },
-          toAnalysisDescriptor(),
-        );
-        await ports.runs.recordRun(sessionId, STAGE, {
-          model: response.model,
-          promptVersion: CLAIM_JUDGMENTS_DESCRIPTOR.promptVersion,
-        });
-        const asked = new Map(
-          toJudge.map((pair) => [`${pair.claimHandle}|${pair.evidenceHandle}`, pair]),
-        );
-        for (const item of response.value.judgments) {
-          const pair = asked.get(`${item.claim}|${item.evidence}`);
-          const work = claimHandles.get(item.claim);
-          if (pair === undefined || work === undefined) {
-            // A pair the request did not ask for is discarded (Requirement 9.8).
-            runtime.discard();
-            continue;
+        let response;
+        try {
+          response = await services.analyze(
+            {
+              systemInstruction: CLAIM_JUDGMENTS_SYSTEM_INSTRUCTION,
+              untrustedContent: parts,
+              outputSchema: ClaimJudgmentsOutputSchema,
+              temperature: 0,
+            },
+            toAnalysisDescriptor(),
+          );
+        } catch (error) {
+          // Only a refused budget is tolerated here. A malformed answer or an outage still
+          // fails the stage, so a broken audit is never reported as a clean one. Claims
+          // that were not judged stay unverified (Needs Review).
+          if (!isBudgetRefusal(error)) throw error;
+          if (runtime.limitations.count("allotment_exhausted") === 0) {
+            runtime.limitations.add("allotment_exhausted");
           }
-          work.judgments.set(pair.groupIndex, item.judgment);
+          response = undefined;
         }
-        if (response.value.insufficientEvidence) runtime.limitations.add("insufficient_evidence");
+        if (response === undefined) {
+          for (const pair of toJudge) {
+            (claimHandles.get(pair.claimHandle) as ClaimWork).refusedByAllotment = true;
+          }
+        } else {
+          await ports.runs.recordRun(sessionId, STAGE, {
+            model: response.model,
+            promptVersion: CLAIM_JUDGMENTS_DESCRIPTOR.promptVersion,
+          });
+          const asked = new Map(
+            toJudge.map((pair) => [`${pair.claimHandle}|${pair.evidenceHandle}`, pair]),
+          );
+          for (const item of response.value.judgments) {
+            const pair = asked.get(`${item.claim}|${item.evidence}`);
+            const work = claimHandles.get(item.claim);
+            if (pair === undefined || work === undefined) {
+              // A pair the request did not ask for is discarded (Requirement 9.8).
+              runtime.discard();
+              continue;
+            }
+            work.judgments.set(pair.groupIndex, item.judgment);
+          }
+          if (response.value.insufficientEvidence) runtime.limitations.add("insufficient_evidence");
+        }
       } else if (yieldRequested) {
         return { status: "continue", checkpoint };
       } else {

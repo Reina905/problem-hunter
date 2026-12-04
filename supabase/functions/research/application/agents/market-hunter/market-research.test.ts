@@ -18,6 +18,7 @@ import { InMemorySearchProvider } from "../../../testing/in-memory-search-provid
 import type { ExtractedContent } from "../../ports/extraction-provider.ts";
 import type { PoolSource } from "../../ports/research-pool.ts";
 import type { StageContext } from "../../ports/stage-handler.ts";
+import { BudgetExceededError } from "../../budget-enforcer.ts";
 import { ProviderError } from "../../provider-error.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import { makeMarketResearchHandler } from "./market-research.ts";
@@ -122,6 +123,10 @@ async function setup(options: {
   region?: string;
   validated?: boolean;
   competitorsLimit?: number;
+  /** Attempt number of the stage context. The last attempt is `settings.stageMaxAttempts`. */
+  attempt?: number;
+  /** Thrown by every extraction, search, or analysis call, to model a refusal or an outage. */
+  fault?: { readonly on: "extraction" | "search" | "analysis"; readonly error: unknown };
 }): Promise<Setup> {
   const data = new InMemoryEvidenceData();
   const findings = new InMemoryFindingsStore(data);
@@ -288,12 +293,18 @@ async function setup(options: {
     configuration,
     scopeLimits,
     abortSignal: { aborted: false, addEventListener() {}, removeEventListener() {} },
-    attempt: 1,
+    attempt: options.attempt ?? 1,
     services: {
-      search: { search: registerResults },
+      search: {
+        search: (request) =>
+          options.fault?.on === "search"
+            ? Promise.reject(options.fault.error)
+            : registerResults(request),
+      },
       extraction: {
         extract: (request) => {
           extractCalls.push(request.url);
+          if (options.fault?.on === "extraction") return Promise.reject(options.fault.error);
           const content = extractedByUrl.get(request.url);
           return content === undefined
             ? Promise.reject(
@@ -306,7 +317,10 @@ async function setup(options: {
             : Promise.resolve(content);
         },
       },
-      analyze: (request) => llm.generate(request),
+      analyze: (request) =>
+        options.fault?.on === "analysis"
+          ? Promise.reject(options.fault.error)
+          : llm.generate(request),
       economicData: { getIndicator: registerIndicators },
       researchPool: {
         getByCanonicalUrl: (_session, url) => Promise.resolve(pool.get(url) ?? null),
@@ -593,5 +607,63 @@ describe("market research handler: response matrix", () => {
     const context = s.data.tables.marketContexts.get(s.sessionId);
     expect(context?.indicators.every((i) => i.value === null)).toBe(true);
     expect(s.data.tables.marketContextClaims.size).toBe(0);
+  });
+});
+
+describe("market research handler: a refused budget or an outage never fails the research", () => {
+  const refused = (counter: "maxQueries" | "maxExtractions" | "maxAnalyses") =>
+    new BudgetExceededError(counter);
+  const down = () =>
+    new ProviderError({ code: "UNAVAILABLE", provider: "gemini", operation: "generate" });
+
+  it("completes and says why when extraction is refused, storing no quote it cannot verify", async () => {
+    const s = await setup({ fault: { on: "extraction", error: refused("maxExtractions") } });
+    scriptSearches(s.search);
+    s.llm.script(remapHandles(marketFixture.valid));
+    await expect(s.run()).resolves.toBe("completed");
+    expect(limitationCodes(s)).toContain("allotment_exhausted");
+    // The scripted answer quotes text that only the unread pages hold, so nothing is stored.
+    expect(s.data.tables.competitors.size).toBe(0);
+    expect(s.data.tables.competitorClaims.size).toBe(0);
+    // The World Bank context needs no page and is still stored.
+    expect(s.data.tables.marketContexts.size).toBeGreaterThan(0);
+  });
+
+  it("completes with the sources already found when a search is refused", async () => {
+    const s = await setup({ fault: { on: "search", error: refused("maxQueries") } });
+    await expect(s.run()).resolves.toBe("completed");
+    expect(limitationCodes(s)).toContain("allotment_exhausted");
+    expect(s.llm.calls).toHaveLength(0);
+  });
+
+  it("completes without competitors when the analysis budget is refused", async () => {
+    const s = await setup({ fault: { on: "analysis", error: refused("maxAnalyses") } });
+    scriptSearches(s.search);
+    await expect(s.run()).resolves.toBe("completed");
+    expect(s.data.tables.competitors.size).toBe(0);
+    expect(limitationCodes(s)).toContain("allotment_exhausted");
+  });
+
+  it("retries a provider outage on an early attempt, and finishes truncated on the last one", async () => {
+    const early = await setup({ attempt: 1, fault: { on: "analysis", error: down() } });
+    scriptSearches(early.search);
+    await expect(early.run()).rejects.toMatchObject({ code: "UNAVAILABLE" });
+
+    const last = await setup({
+      attempt: settings.stageMaxAttempts,
+      fault: { on: "analysis", error: down() },
+    });
+    scriptSearches(last.search);
+    await expect(last.run()).resolves.toBe("completed");
+    expect(limitationCodes(last)).toContain("stage_truncated");
+  });
+
+  it("reads pages in parallel waves instead of one at a time", async () => {
+    const s = await setup({});
+    scriptSearches(s.search);
+    s.llm.script(remapHandles(marketFixture.valid));
+    await expect(s.run()).resolves.toBe("completed");
+    // Every page the stage needed was requested, none twice.
+    expect(new Set(s.extractCalls).size).toBe(s.extractCalls.length);
   });
 });

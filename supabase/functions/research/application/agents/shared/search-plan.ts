@@ -3,6 +3,7 @@ import { countryCodeForRegion } from "../../../domain/evidence/region-country.ts
 import type { SearchResult } from "../../ports/search-provider.ts";
 import type { StageServices } from "../../ports/stage-handler.ts";
 import type { AgentRuntime } from "./agent-runtime.ts";
+import { onSearchFailure } from "./degrade.ts";
 
 /** Source types a search plan can target (never `official_statistics`). */
 export type SearchableSourceType = Exclude<SourceType, "official_statistics">;
@@ -178,13 +179,22 @@ export async function executePlan(
       stoppedBy = decision.reason;
       break;
     }
-    const found = await services.search.search({
-      query: withRegion(input.topicFor(entry), input.region),
-      sourceType: entry.sourceType,
-      maxResults,
-      searchDepth: entry.depth,
-      ...(countryCode === undefined ? {} : { countryCode }),
-    });
+    let found: readonly SearchResult[];
+    try {
+      found = await services.search.search({
+        query: withRegion(input.topicFor(entry), input.region),
+        sourceType: entry.sourceType,
+        maxResults,
+        searchDepth: entry.depth,
+        ...(countryCode === undefined ? {} : { countryCode }),
+      });
+    } catch (error) {
+      // A refused budget, or a provider outage on the last attempt, ends the searching but
+      // keeps the sources already found. Any other failure is retried by the stage.
+      onSearchFailure(error, runtime);
+      index = plan.length;
+      break;
+    }
     const accepted = found.slice(0, maxResults);
     runtime.consumeSources(accepted.length);
     results.push(...accepted);

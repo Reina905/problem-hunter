@@ -29,7 +29,7 @@ import {
 } from "./prompts.ts";
 import { OpportunityGenerationOutputSchema, type OpportunityItem } from "./schemas.ts";
 import { OpportunityUnitSchema } from "../../ports/findings-store.ts";
-import { isMalformedModelOutput } from "../../provider-error.ts";
+import { degradeAnalysis } from "../shared/degrade.ts";
 
 const STAGE = "opportunity_generation" as const;
 const PAIN_POINT_HANDLE = "P01";
@@ -233,9 +233,12 @@ export function makeOpportunityGenerationHandler(
             },
           );
         } catch (error) {
-          // A malformed answer loses this Pain_Point's opportunities, not the whole research.
-          if (!isMalformedModelOutput(error)) throw error;
-          runtime.discard();
+          // This Pain_Point loses its opportunities, not the whole research. The remaining
+          // Pain_Points still run unless the cause (a refused budget, an unavailable
+          // provider) would stop them too.
+          const next = degradeAnalysis(error, runtime);
+          if (next === null) throw error;
+          if (next === "stop") return finish(context, runtime, "completed");
           checkpoint = advanceCheckpoint(checkpoint, context.attempt, {
             used: runtime.used(),
             doneKeys: [doneKey],

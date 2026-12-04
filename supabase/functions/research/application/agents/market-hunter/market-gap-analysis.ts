@@ -31,7 +31,7 @@ import {
   loadCheckpoint,
   type AgentRuntime,
 } from "../shared/agent-runtime.ts";
-import { isMalformedModelOutput } from "../../provider-error.ts";
+import { degradeAnalysis, onSearchFailure } from "../shared/degrade.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
 import { resolvePlan, withRegion } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
@@ -205,13 +205,20 @@ async function gatherCandidates(
         .replace(/\s+/gu, " ")
         .trim()
         .slice(0, 400);
-      const results = await services.search.search({
-        query,
-        sourceType: entry.sourceType,
-        maxResults,
-        searchDepth: entry.depth,
-        ...(countryCode === undefined ? {} : { countryCode }),
-      });
+      let results: Awaited<ReturnType<typeof services.search.search>>;
+      try {
+        results = await services.search.search({
+          query,
+          sourceType: entry.sourceType,
+          maxResults,
+          searchDepth: entry.depth,
+          ...(countryCode === undefined ? {} : { countryCode }),
+        });
+      } catch (error) {
+        // A refused budget, or an outage on the last attempt, ends the searching.
+        onSearchFailure(error, runtime);
+        break;
+      }
       const accepted = results.slice(0, maxResults);
       runtime.consumeSources(accepted.length);
       for (const result of accepted) {
@@ -284,10 +291,9 @@ async function analyzeAndPersist(input: AnalyzeInput): Promise<"done" | "stopped
       toAnalysisDescriptor(),
     );
   } catch (error) {
-    // A malformed answer means no gap for these Pain_Points; the research continues. The
-    // checkpoint marks them done, so a resumed attempt does not ask again.
-    if (!isMalformedModelOutput(error)) throw error;
-    runtime.discard();
+    // An answer that cannot be used means no gap for these Pain_Points; the research
+    // continues. The checkpoint marks them done, so a resumed attempt does not ask again.
+    if (degradeAnalysis(error, runtime) === null) throw error;
     const base = input.getCheckpoint();
     const next = advanceCheckpoint(base, attempt, {
       used: runtime.used(),

@@ -24,7 +24,6 @@ import type {
   StageHandler,
   StageOutcome,
 } from "../../ports/stage-handler.ts";
-import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
   advanceCheckpoint,
@@ -36,6 +35,8 @@ import {
   type Usage,
 } from "../shared/agent-runtime.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
+import { degradeAnalysis, onSearchFailure } from "../shared/degrade.ts";
+import { extractPages } from "../shared/extract-pages.ts";
 import { resolvePlan, withRegion, type ResolvedPlanEntry } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
 import { COMPETITORS_DESCRIPTOR, COMPETITORS_SYSTEM_INSTRUCTION } from "./prompts.ts";
@@ -269,13 +270,20 @@ async function processPainPoint(input: PainPointInput): Promise<PainPointResult>
       if (decision.reason === "deadline") return { status: "stopped" };
       break;
     }
-    const results = await services.search.search({
-      query: buildQuery(entry, position, painPoint.title, phrases, configuration.region),
-      sourceType: entry.sourceType,
-      maxResults,
-      searchDepth: entry.depth,
-      ...(countryCode === undefined ? {} : { countryCode }),
-    });
+    let results: Awaited<ReturnType<typeof services.search.search>>;
+    try {
+      results = await services.search.search({
+        query: buildQuery(entry, position, painPoint.title, phrases, configuration.region),
+        sourceType: entry.sourceType,
+        maxResults,
+        searchDepth: entry.depth,
+        ...(countryCode === undefined ? {} : { countryCode }),
+      });
+    } catch (error) {
+      // A refused budget, or an outage on the last attempt, ends the searching.
+      onSearchFailure(error, runtime);
+      break;
+    }
     const accepted = results.slice(0, maxResults);
     runtime.consumeSources(accepted.length);
     input.onSources(accepted.length);
@@ -305,35 +313,25 @@ async function processPainPoint(input: PainPointInput): Promise<PainPointResult>
 
   // 3. Extract the most relevant sources within a fair share of the extraction allotment.
   const pendingPainPoints = Math.max(1, input.painPointCount - input.index);
-  let extractionQuota = Math.max(
+  const extractionQuota = Math.max(
     1,
     Math.floor(runtime.remaining("extractions") / pendingPainPoints),
   );
-  for (const candidate of limited) {
-    if (candidate.extracted !== null) continue;
-    if (extractionQuota <= 0) break;
-    const decision = runtime.begin("extraction", "extractions");
-    if (!decision.ok) {
-      if (decision.reason === "deadline") return { status: "stopped" };
-      break;
-    }
-    extractionQuota -= 1;
-    try {
-      const content = await services.concurrencyLimiter.run(() =>
-        services.extraction.extract({ url: candidate.pool.originalUrl }),
-      );
-      candidate.extracted = content.text;
-    } catch (error) {
-      // A blocked or unsafe URL is a per-source outcome. Any other provider error propagates.
-      if (
-        error instanceof ProviderError &&
-        (error.code === "CONTENT_BLOCKED" || error.code === "UNSAFE_URL")
-      ) {
-        continue;
-      }
-      throw error;
-    }
-  }
+  const toRead = limited
+    .filter((candidate) => candidate.extracted === null)
+    .slice(0, Math.max(0, extractionQuota));
+  const byUrl = new Map(toRead.map((candidate) => [candidate.pool.originalUrl, candidate]));
+  const read = await extractPages({
+    services,
+    runtime,
+    urls: toRead.map((candidate) => candidate.pool.originalUrl),
+    width: context.scopeLimits.maxConcurrency,
+    onRead: (url, text) => {
+      const candidate = byUrl.get(url);
+      if (candidate !== undefined) candidate.extracted = text;
+    },
+  });
+  if (read.stoppedByDeadline) return { status: "stopped" };
 
   // DD5: a source with neither extracted content nor a snippet in hand cannot be cited.
   const citable = limited.filter(
@@ -359,9 +357,8 @@ async function processPainPoint(input: PainPointInput): Promise<PainPointResult>
       toAnalysisDescriptor(),
     );
   } catch (error) {
-    // One malformed answer loses this Pain_Point's competitors, not the whole research.
-    if (!isMalformedModelOutput(error)) throw error;
-    runtime.discard();
+    // One answer that cannot be used loses this Pain_Point's competitors, not the research.
+    if (degradeAnalysis(error, runtime) === null) throw error;
     return { status: "done" };
   }
   await ports.runs.recordRun(sessionId, STAGE, {

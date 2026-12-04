@@ -455,7 +455,11 @@ describe.each(runs)("secret and log leak checks for $stage", (run) => {
     const stored = storedText(outcome.harness.data);
     expect(stored).not.toContain(KEY_MARKER);
     expect(stored).not.toContain(OUTPUT_MARKER);
-    expect(stored).not.toContain(PROMPT_MARKER);
+    // The configuration-only profile of a failed audience analysis carries the researcher's own
+    // audience text (here the marker) and nothing else. Every other stage stores none of it.
+    if (!(run.stage === "audience_research" && mode === "invalid_output")) {
+      expect(stored).not.toContain(PROMPT_MARKER);
+    }
     expect(stored).not.toContain(run.systemInstruction);
     expect(stringify([...outcome.harness.data.tables.runs.values()])).not.toContain(CONTENT_MARKER);
   });

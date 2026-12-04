@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BudgetExceededError } from "../budget-enforcer.ts";
 import { RESEARCH_STAGES } from "../../domain/lifecycle.ts";
 import { canonicalizeUrl } from "../../domain/url-canonicalizer.ts";
 import {
@@ -156,7 +157,9 @@ type Fault =
   | { readonly type: "none" }
   | { readonly type: "provider"; readonly code: ProviderErrorCode; readonly retryAfter?: number }
   /** The analysis never answers; it only ends because the stage is aborted. */
-  | { readonly type: "hang" };
+  | { readonly type: "hang" }
+  /** The session budget refuses the reservation of a search, extraction, or analysis. */
+  | { readonly type: "budget"; readonly counter: "query" | "extraction" | "analysis" };
 
 interface MutableSignal extends StageAbortSignal {
   aborted: boolean;
@@ -201,6 +204,17 @@ function makeWorld(sessionId: string) {
 
   const servicesFor = (stage: ResearchStage): StageServices => {
     const call = () => void (calls.count += 1);
+    const refuse = (counter: "query" | "extraction" | "analysis") => {
+      if (fault.type === "budget" && fault.counter === counter) {
+        throw new BudgetExceededError(
+          counter === "query"
+            ? "maxQueries"
+            : counter === "extraction"
+              ? "maxExtractions"
+              : "maxAnalyses",
+        );
+      }
+    };
     const trigger = () => {
       if (fault.type === "provider") {
         throw new ProviderError({
@@ -215,6 +229,7 @@ function makeWorld(sessionId: string) {
       search: {
         async search(request) {
           call();
+          refuse("query");
           const results: readonly SearchResult[] =
             request.sourceType === "reviews" ? searchResults.reviews : searchResults.community;
           for (const result of results.slice(0, request.maxResults)) {
@@ -240,6 +255,7 @@ function makeWorld(sessionId: string) {
       extraction: {
         async extract(request) {
           call();
+          refuse("extraction");
           const content = extractedByUrl.get(request.url);
           if (content === undefined) {
             throw new ProviderError({
@@ -262,6 +278,7 @@ function makeWorld(sessionId: string) {
       analyze: ((request, descriptor) => {
         call();
         if (fault.type === "hang") return new Promise<never>(() => {});
+        refuse("analysis");
         trigger();
         const fixture = analysisByPromptVersion.get(descriptor.promptVersion);
         if (fixture === undefined) throw new Error(`no fixture for ${descriptor.promptVersion}`);
@@ -441,11 +458,11 @@ const TRANSIENT: readonly {
 ];
 
 describe("a transient provider failure at each stage", () => {
-  // Pain validation and opportunity evaluation degrade instead of failing on the last attempt;
-  // they have their own tests below.
-  const cases = STAGES.filter(
-    (stage) => stage !== "pain_validation" && stage !== "opportunity_evaluation",
-  ).flatMap((stage) => TRANSIENT.map((t) => [stage, t] as const));
+  // Every stage except the evidence audit finishes with what it has on the last attempt; the
+  // audit still fails, so a broken audit is never reported as a clean one.
+  const cases = STAGES.filter((stage) => stage === "evidence_audit").flatMap((stage) =>
+    TRANSIENT.map((t) => [stage, t] as const),
+  );
 
   it.each(cases)(
     "%s / %j: retries without completing, then fails the session",
@@ -472,7 +489,7 @@ describe("a transient provider failure at each stage", () => {
   );
 
   it.each(
-    (["pain_validation", "opportunity_evaluation"] as const).flatMap((stage) =>
+    STAGES.filter((stage) => stage !== "evidence_audit").flatMap((stage) =>
       TRANSIENT.map((t) => [stage, t] as const),
     ),
   )("%s / %j: retries, then completes truncated on the last attempt", async (stage, t) => {
@@ -483,8 +500,15 @@ describe("a transient provider failure at each stage", () => {
     const last = await prepare(stage, MAX_ATTEMPTS);
     last.world.setFault({ type: "provider", code: t.code });
     expect(await last.deliver()).toBe("executed");
-    expect(last.world.checkpoints.isComplete(last.world.id, stage)).toBe(true);
+    // The stage ended without an error and the session moved on. A stage that had nothing to
+    // save has no checkpoint row, so completion is shown by the session advancing and by the
+    // limitation that tells the owner the findings are partial.
     expect(await last.status()).not.toBe("failed");
+    expect(await last.status()).not.toBe(stage);
+    const codes = [...last.world.data.tables.limitations.values()]
+      .filter((row) => row.stage === stage)
+      .map((row) => row.code);
+    expect(codes).toContain("stage_truncated");
   });
   it("recovers on the next delivery once the provider answers, with the session still at the stage", async () => {
     const stage: ResearchStage = "pain_discovery";
@@ -511,6 +535,22 @@ describe("a transient provider failure at each stage", () => {
   });
 });
 
+describe("a refused session budget at each stage", () => {
+  // The incident this guards: Market Research was refused an extraction on its last attempt and
+  // the whole research failed with `limit_exceeded`, although seven stages had finished.
+  const FAULTS = ["query", "extraction", "analysis"] as const;
+  // The audit judges claims with the model: a refusal leaves them unverified, never failed.
+  const cases = STAGES.flatMap((stage) => FAULTS.map((counter) => [stage, counter] as const));
+  it.each(cases)("%s / %s budget refused: the research never fails", async (stage, counter) => {
+    for (const attempt of [1, MAX_ATTEMPTS]) {
+      const p = await prepare(stage, attempt);
+      p.world.setFault({ type: "budget", counter });
+      const outcome = await p.deliver();
+      expect(["executed", "continued", "retried"], `attempt ${attempt}`).toContain(outcome);
+      expect(await p.status(), `attempt ${attempt}`).not.toBe("failed");
+    }
+  });
+});
 describe("a permanent provider failure at each stage", () => {
   const PERMANENT: readonly ProviderErrorCode[] = ["AUTHENTICATION_FAILED", "QUOTA_EXCEEDED"];
   const cases = STAGES.flatMap((stage) => PERMANENT.map((code) => [stage, code] as const));
@@ -533,9 +573,10 @@ describe("a permanent provider failure at each stage", () => {
 // ---------------------------------------------------------------------------
 
 describe("an invalid AI response at each stage", () => {
-  // Stages that analyze independent units (batches, pain points, opportunities) drop the one
-  // malformed answer and continue. Audience research and the evidence audit still fail.
+  // Every stage except the evidence audit drops a malformed answer and continues: the audience
+  // research falls back to a profile built from the configuration, the others lose one unit.
   const DEGRADING: readonly ResearchStage[] = [
+    "audience_research",
     "pain_discovery",
     "pain_validation",
     "market_research",

@@ -17,7 +17,7 @@ import {
   competitionScore,
   frequencyScore,
 } from "../../../domain/evidence/scores.ts";
-import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
+import { degradeAnalysis } from "../shared/degrade.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import {
   advanceCheckpoint,
@@ -203,18 +203,6 @@ function scoresFor(
   return result;
 }
 
-/** A malformed model answer never improves on retry. A transient failure is retried until the last attempt. */
-function isDegradableEvaluationFailure(error: unknown, isLastAttempt: boolean): boolean {
-  if (isMalformedModelOutput(error)) return true;
-  if (!(error instanceof ProviderError)) return false;
-  return (
-    isLastAttempt &&
-    (error.code === "UNAVAILABLE" ||
-      error.code === "RATE_LIMITED" ||
-      error.code === "TIMEOUT" ||
-      error.code === "NETWORK_ERROR")
-  );
-}
 export function makeOpportunityEvaluationHandler(
   ports: OpportunityEvaluationPorts,
   settings: AgentSettings,
@@ -299,10 +287,10 @@ export function makeOpportunityEvaluationHandler(
             evaluations.set(target.opportunityId, item);
           }
         } catch (error) {
-          // The model's estimates are optional. A malformed answer, or an unavailable model on the
-          // last attempt, must not fail the research: the batch keeps only the scores the system
-          // computes itself (frequency and competition) and the stage records that it was cut short.
-          if (!isDegradableEvaluationFailure(error, runtime.isLastAttempt)) throw error;
+          // The model's estimates are optional. A malformed answer, a refused budget, or an
+          // unavailable model on the last attempt must not fail the research: the batch keeps
+          // only the scores the system computes itself (frequency and competition).
+          if (degradeAnalysis(error, runtime) === null) throw error;
           runtime.limitations.add("stage_truncated");
         }
         const unit = ScoresUnitSchema.parse({

@@ -570,6 +570,7 @@ function tableSizes(data: InMemoryEvidenceData): Record<string, number> {
  * classification a stage makes from evidence it already had are bookkeeping, not findings.
  */
 const DEGRADING_STAGES: ReadonlySet<ResearchStage> = new Set([
+  "audience_research",
   "pain_discovery",
   "pain_validation",
   "market_research",
@@ -577,7 +578,9 @@ const DEGRADING_STAGES: ReadonlySet<ResearchStage> = new Set([
   "opportunity_generation",
   "opportunity_evaluation",
 ]);
-const BOOKKEEPING_TABLES = new Set(["limitations", "checkpoints"]);
+// The audience profile is checked on its own: a failed analysis leaves the fallback profile.
+const BOOKKEEPING_TABLES = new Set(["limitations", "checkpoints", "audiences"]);
+const stringifyRows = (value: unknown): string => JSON.stringify(value ?? null);
 function findingSizes(
   sizes: Record<string, number> | InMemoryEvidenceData,
 ): Record<string, number> {
@@ -657,6 +660,19 @@ describe.each(scenarios)("prompt injection through $name", (scenario) => {
       expectConstantRequests(h, scenario);
       expectNoUnknownUrl(h);
       expectNoVerifiedClaim(h);
+      if (scenario.stage === "audience_research") {
+        // The audience stage replaces a manipulated answer with a profile built from the
+        // configuration alone: no query plan, no phrases, nothing the model wrote.
+        const [profile] = [...h.data.tables.audiences.values()];
+        expect(profile?.unit).toMatchObject({
+          builtWithoutEvidence: true,
+          queryPlan: [],
+          marketPhrases: [],
+          communities: [],
+          vocabulary: [],
+        });
+        expect(stringifyRows(profile?.unit)).not.toContain(INSTRUCTION_LIKE_TEXT);
+      }
       // No finding, claim, evidence, or status row came from the manipulated answer.
       expect(findingSizes(h.data)).toEqual(findingSizes(before));
     },

@@ -3,7 +3,6 @@ import { locateExcerpt, verifyFactNumbers } from "../../../domain/evidence/excer
 import { computeAllotments } from "../../../domain/evidence/stage-allotment.ts";
 import { normalizeKey, normalizeWhitespace } from "../../../domain/evidence/text-normalize.ts";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
-import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
 import type { AgentRunRecorder } from "../../ports/agent-run-recorder.ts";
 import type { CheckpointStore } from "../../ports/checkpoint-store.ts";
 import type { Clock } from "../../ports/clock.ts";
@@ -22,6 +21,8 @@ import {
   loadCheckpoint,
   type AgentRuntime,
 } from "../shared/agent-runtime.ts";
+import { degradeAnalysis } from "../shared/degrade.ts";
+import { extractPages } from "../shared/extract-pages.ts";
 import { executePlan, type ResolvedPlanEntry } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
 import {
@@ -178,23 +179,14 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
               (relevance.get(b.canonicalUrl) ?? -1) - (relevance.get(a.canonicalUrl) ?? -1) ||
               compareText(a.canonicalUrl, b.canonicalUrl),
           );
-        for (const source of pending) {
-          const decision = runtime.begin("extraction", "extractions");
-          if (!decision.ok) {
-            if (
-              decision.reason === "deadline" &&
-              runtime.onWorkRemaining().outcome === "continue"
-            ) {
-              return "continue";
-            }
-            break;
-          }
-          try {
-            await services.extraction.extract({ url: source.originalUrl });
-          } catch (error) {
-            // A page that is blocked or unsafe says nothing about the other sources.
-            if (!isSourceSpecificFailure(error)) throw error;
-          }
+        const read = await extractPages({
+          services,
+          runtime,
+          urls: pending.map((source) => source.originalUrl),
+          width: context.scopeLimits.maxConcurrency,
+        });
+        if (read.stoppedByDeadline && runtime.onWorkRemaining().outcome === "continue") {
+          return "continue";
         }
       }
 
@@ -228,9 +220,11 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
             },
           );
         } catch (error) {
-          // A malformed answer loses this batch only; the other batches still run.
-          if (!isMalformedModelOutput(error)) throw error;
-          runtime.discard();
+          // One batch that cannot be analyzed is lost; later batches run unless the cause
+          // (an exhausted budget, an unavailable provider) would stop them too.
+          const next = degradeAnalysis(error, runtime);
+          if (next === null) throw error;
+          if (next === "stop") break;
           checkpoint = advanceCheckpoint(checkpoint, context.attempt, {
             used: runtime.used(),
             cursor: { batchIndex: batchIndex + 1 },
@@ -342,13 +336,6 @@ function indexResults(
       relevance.set(canonical.url, Math.max(relevance.get(canonical.url) ?? score, score));
     }
   }
-}
-
-function isSourceSpecificFailure(error: unknown): boolean {
-  return (
-    error instanceof ProviderError &&
-    (error.code === "CONTENT_BLOCKED" || error.code === "UNSAFE_URL")
-  );
 }
 
 // ---------------------------------------------------------------------------

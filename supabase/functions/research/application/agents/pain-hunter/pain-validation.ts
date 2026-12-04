@@ -9,7 +9,6 @@ import {
 import { computeAllotments } from "../../../domain/evidence/stage-allotment.ts";
 import { normalizeKey, normalizeWhitespace } from "../../../domain/evidence/text-normalize.ts";
 import { canonicalizeUrl } from "../../../domain/url-canonicalizer.ts";
-import { isMalformedModelOutput, ProviderError } from "../../provider-error.ts";
 import type { AgentRunRecorder } from "../../ports/agent-run-recorder.ts";
 import type { CheckpointStore } from "../../ports/checkpoint-store.ts";
 import type { Clock } from "../../ports/clock.ts";
@@ -27,6 +26,8 @@ import {
   type AgentRuntime,
 } from "../shared/agent-runtime.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
+import { degradeAnalysis, onSearchFailure } from "../shared/degrade.ts";
+import { extractPages } from "../shared/extract-pages.ts";
 import {
   resolvePlan,
   type ResolvedPlanEntry,
@@ -167,18 +168,25 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
               }
               break;
             }
-            const results = await services.search.search({
-              // The audience keeps the query on the researched people: a pain title alone
-              // finds unrelated pages (insurance apps, travel guides) that share its words.
-              query: withRegion(
-                `${painPoint.title.slice(0, QUERY_TOPIC_MAX_CHARS)} ${flatten(context.configuration.audience, AUDIENCE_QUERY_MAX_CHARS)}`,
-                context.configuration.region,
-              ),
-              sourceType: entry.sourceType,
-              maxResults,
-              searchDepth: entry.depth,
-              ...(countryCode === undefined ? {} : { countryCode }),
-            });
+            let results: Awaited<ReturnType<typeof services.search.search>>;
+            try {
+              results = await services.search.search({
+                // The audience keeps the query on the researched people: a pain title alone
+                // finds unrelated pages (insurance apps, travel guides) that share its words.
+                query: withRegion(
+                  `${painPoint.title.slice(0, QUERY_TOPIC_MAX_CHARS)} ${flatten(context.configuration.audience, AUDIENCE_QUERY_MAX_CHARS)}`,
+                  context.configuration.region,
+                ),
+                sourceType: entry.sourceType,
+                maxResults,
+                searchDepth: entry.depth,
+                ...(countryCode === undefined ? {} : { countryCode }),
+              });
+            } catch (error) {
+              // A refused budget, or an outage on the last attempt, ends the searching.
+              onSearchFailure(error, runtime);
+              break;
+            }
             const accepted = results.slice(0, maxResults);
             runtime.consumeSources(accepted.length);
             sourcesLeftForCandidate -= accepted.length;
@@ -214,21 +222,15 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
                 (relevance.get(b.canonicalUrl) ?? -1) - (relevance.get(a.canonicalUrl) ?? -1) ||
                 compareText(a.canonicalUrl, b.canonicalUrl),
             );
-          for (const source of pending) {
-            const decision = runtime.begin("extraction", "extractions");
-            if (!decision.ok) {
-              if (decision.reason === "deadline") {
-                if (runtime.onWorkRemaining().outcome === "continue") return "continue";
-                truncated = true;
-              }
-              break;
-            }
-            try {
-              await services.extraction.extract({ url: source.originalUrl });
-            } catch (error) {
-              // A page that is blocked or unsafe says nothing about the other sources.
-              if (!isSourceSpecificFailure(error)) throw error;
-            }
+          const read = await extractPages({
+            services,
+            runtime,
+            urls: pending.map((source) => source.originalUrl),
+            width: context.scopeLimits.maxConcurrency,
+          });
+          if (read.stoppedByDeadline) {
+            if (runtime.onWorkRemaining().outcome === "continue") return "continue";
+            truncated = true;
           }
         }
 
@@ -266,14 +268,11 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
               // must not discard the stage: the candidate is classified from the evidence it
               // already has and the research records that the stage was cut short.
               // A malformed answer is not retried: this candidate is classified from the
-              // evidence it already has, and the other candidates still run.
-              if (isMalformedModelOutput(error)) {
-                runtime.discard();
-              } else {
-                if (!runtime.isLastAttempt || !isTransientProviderFailure(error)) throw error;
-                runtime.limitations.add("stage_truncated");
-                truncated = true;
-              }
+              // evidence it already has, and the other candidates still run. A refused
+              // budget stops the remaining analyses, which would be refused as well.
+              const next = degradeAnalysis(error, runtime);
+              if (next === null) throw error;
+              if (next === "stop") truncated = true;
             }
             if (response !== undefined) {
               await deps.runs.recordRun(sessionId, STAGE, {
@@ -351,23 +350,6 @@ function pickEntries(
   const language = languages[0];
   if (fallback === undefined || language === undefined || queryAllotment <= 0) return [];
   return [{ sourceType: fallback, depth: "basic", language }];
-}
-
-function isTransientProviderFailure(error: unknown): boolean {
-  return (
-    error instanceof ProviderError &&
-    (error.code === "UNAVAILABLE" ||
-      error.code === "RATE_LIMITED" ||
-      error.code === "TIMEOUT" ||
-      error.code === "NETWORK_ERROR")
-  );
-}
-
-function isSourceSpecificFailure(error: unknown): boolean {
-  return (
-    error instanceof ProviderError &&
-    (error.code === "CONTENT_BLOCKED" || error.code === "UNSAFE_URL")
-  );
 }
 
 // ---------------------------------------------------------------------------

@@ -13,7 +13,6 @@ import { InMemoryFindingsStore } from "../../../testing/in-memory-findings-store
 import { InMemoryLLMProvider } from "../../../testing/in-memory-llm-provider.ts";
 import { InMemorySearchProvider } from "../../../testing/in-memory-search-provider.ts";
 import type { StageContext, StageServices } from "../../ports/stage-handler.ts";
-import { BudgetExceededError } from "../../budget-enforcer.ts";
 import { ProviderError } from "../../provider-error.ts";
 import type { AgentSettings } from "../agent-settings.ts";
 import { makeAudienceResearchHandler } from "./audience-research.ts";
@@ -180,13 +179,14 @@ describe("audience research handler", () => {
     expect(parts.filter((part) => part.startsWith("[CONFIG region]"))).toHaveLength(1);
   });
 
-  it("rejects an invalid analysis output and persists nothing", async () => {
+  it("falls back to a profile built from the configuration when the analysis is invalid", async () => {
     const { data, handler, context, llm, search, checkpoints } = setup();
     scriptSearches(search);
     llm.script(analysisFixtures.audience.invalid.missingField);
-    await expect(handler.execute(context)).rejects.toBeInstanceOf(ProviderError);
-    expect(data.tables.audiences.size).toBe(0);
-    expect(await checkpoints.load(SESSION, "audience_research")).toBeNull();
+    await expect(handler.execute(context)).resolves.toBe("completed");
+    const [profile] = [...data.tables.audiences.values()];
+    expect(profile?.unit).toMatchObject({ builtWithoutEvidence: true });
+    expect(await checkpoints.load(SESSION, "audience_research")).not.toBeNull();
   });
 
   it("propagates a search provider failure and persists nothing", async () => {
@@ -219,27 +219,37 @@ describe("audience research handler", () => {
     const fixture = analysisFixtures.audience;
 
     it.each(Object.keys(fixture.invalid))(
-      "rejects the %s response, persists nothing, and spends no budget",
+      "discards the %s response and continues with a configuration-only profile",
       async (key) => {
-        const { data, handler, context, llm, search, checkpoints } = setup();
+        const { data, handler, context, llm, search } = setup();
         scriptSearches(search);
         llm.script(fixture.invalid[key]);
 
-        const outcome = handler.execute(context);
+        await expect(handler.execute(context)).resolves.toBe("completed");
 
-        await expect(outcome).rejects.toBeInstanceOf(ProviderError);
-        await expect(outcome).rejects.not.toBeInstanceOf(BudgetExceededError);
-        expect(data.tables.audiences.size).toBe(0);
-        expect(await checkpoints.load(SESSION, "audience_research")).toBeNull();
+        const [profile] = [...data.tables.audiences.values()];
+        expect(profile?.unit).toMatchObject({ builtWithoutEvidence: true });
+        expect(profile?.unit.queryPlan).toEqual([]);
       },
     );
 
-    it("reports a provider failure of the analysis without persisting", async () => {
+    it("retries a provider failure of the analysis without persisting", async () => {
       const { data, handler, context, llm, search } = setup();
       scriptSearches(search);
       llm.failNext("RATE_LIMITED");
       await expect(handler.execute(context)).rejects.toMatchObject({ code: "RATE_LIMITED" });
       expect(data.tables.audiences.size).toBe(0);
+    });
+
+    it("finishes with a configuration-only profile when the provider is down on the last attempt", async () => {
+      const { data, handler, context, llm, search } = setup(3);
+      scriptSearches(search);
+      llm.failNext("UNAVAILABLE");
+      await expect(handler.execute(context)).resolves.toBe("completed");
+      expect(data.tables.audiences.size).toBe(1);
+      expect([...data.tables.limitations.values()].map((row) => row.code)).toContain(
+        "stage_truncated",
+      );
     });
 
     it("stores an empty profile when the model reports insufficient evidence", async () => {
