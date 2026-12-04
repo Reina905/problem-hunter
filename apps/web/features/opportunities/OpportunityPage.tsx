@@ -13,6 +13,7 @@ import type { ApiClient } from "../../lib/api-client";
 import type { HintStore } from "../../lib/hint-store";
 import { useAuth } from "../auth/AuthProvider";
 import { CreateWithKiro } from "../export/CreateWithKiro";
+import { KiroSteps } from "../export/KiroSteps";
 import { DownloadOpportunityFile } from "../export/DownloadOpportunityFile";
 import { SessionGate } from "../research-session/SessionGate";
 import { pickIdentity, requestWithSessionIdentity } from "../research-session/session-identity";
@@ -125,9 +126,6 @@ function Actions({ api, hints, sessionId, opportunityId, completed }: ActionsPro
             {label}
           </button>
         ))}
-        <span aria-disabled="true" aria-describedby="actions-disabled-reason">
-          Product specification
-        </span>
       </section>
     );
   }
@@ -154,9 +152,7 @@ function Actions({ api, hints, sessionId, opportunityId, completed }: ActionsPro
         opportunityId={opportunityId}
         identity={identity}
       />
-      <Link href={`/research/${sessionId}/opportunities/${opportunityId}/specification`}>
-        Product specification
-      </Link>
+      <KiroSteps />
     </section>
   );
 }

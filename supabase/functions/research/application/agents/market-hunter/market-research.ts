@@ -36,7 +36,7 @@ import {
   type Usage,
 } from "../shared/agent-runtime.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
-import { resolvePlan, type ResolvedPlanEntry } from "../shared/search-plan.ts";
+import { resolvePlan, withRegion, type ResolvedPlanEntry } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
 import { COMPETITORS_DESCRIPTOR, COMPETITORS_SYSTEM_INSTRUCTION } from "./prompts.ts";
 import { CompetitorsOutputSchema, type CompetitorItem, type CompetitorsOutput } from "./schemas.ts";
@@ -412,7 +412,7 @@ function buildQuery(
   else if (entry.depth === "advanced") qualifier = pick(forLanguage?.pricing, "pricing");
   else qualifier = pick(forLanguage?.alternatives, "alternatives");
   const topic = `${title} ${qualifier}`.replace(CONTROL_CHARACTERS, " ").slice(0, 300);
-  return `${topic} ${region}`
+  return withRegion(topic, region)
     .replace(CONTROL_CHARACTERS, " ")
     .replace(/\s+/gu, " ")
     .trim()

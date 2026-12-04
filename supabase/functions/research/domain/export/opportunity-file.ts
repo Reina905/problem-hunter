@@ -27,7 +27,13 @@ const FILE_TITLE = "# Opportunity specification";
 const SOURCES_HEADING = "## Sources";
 const EMPTY_SECTION_LINE = "- The research holds no data for this section.";
 const EMPTY_SOURCES_LINE = "- The research holds no sources.";
-const REFERENCE_PREFIX = "  - References: pain point ";
+const EVIDENCE_HEADING = "## Evidence references";
+const EVIDENCE_INTRO =
+  "Each item above cites one evidence set. A set names the pain point, the claims, and the sources it rests on.";
+/** Second line of an item: the label of its evidence set, for example `  - Evidence: E1`. */
+const ITEM_EVIDENCE_PREFIX = "  - Evidence: ";
+const REFERENCE_PREFIX = ": pain point ";
+const EVIDENCE_LABEL_PATTERN = /^E[1-9]\d{0,3}$/;
 const NONE = "none";
 
 export const SPECIFICATION_SECTION_TITLES: Readonly<Record<SpecificationSectionKey, string>> = {
@@ -119,8 +125,32 @@ function spanList(values: readonly string[]): string {
   return values.length === 0 ? NONE : values.map(span).join(", ");
 }
 
+interface ReferenceTriple {
+  readonly painPointId: string;
+  readonly claimIds: readonly string[];
+  readonly sourceIds: readonly string[];
+}
+
+function referenceKey(references: ReferenceTriple): string {
+  return JSON.stringify([references.painPointId, references.claimIds, references.sourceIds]);
+}
+
+/**
+ * Items citing the same pain point, claims, and sources share one evidence set, so the
+ * identifiers are written once at the end instead of under every item.
+ */
 export function renderOpportunityFile(spec: ProductSpecification): string {
   const blocks: string[] = [FILE_TITLE, EXPORT_NOTICE_LINES.join("\n")];
+  const evidenceSets = new Map<string, { label: string; references: ReferenceTriple }>();
+  const labelFor = (references: ReferenceTriple): string => {
+    const key = referenceKey(references);
+    let entry = evidenceSets.get(key);
+    if (entry === undefined) {
+      entry = { label: `E${evidenceSets.size + 1}`, references };
+      evidenceSets.set(key, entry);
+    }
+    return entry.label;
+  };
 
   spec.sections.forEach((section, index) => {
     blocks.push(`## ${index + 1}. ${SPECIFICATION_SECTION_TITLES[section.key]}`);
@@ -131,13 +161,23 @@ export function renderOpportunityFile(spec: ProductSpecification): string {
     for (const item of section.items) {
       const label = `${KIND_LABELS[item.kind]}${item.origin === "template" ? TEMPLATE_SUFFIX : ""}`;
       const text = escapeMarkdownText(sanitizeItemText(item.text));
-      const references =
-        `${REFERENCE_PREFIX}${span(item.references.painPointId)}` +
-        `; claims ${spanList(item.references.claimIds)}` +
-        `; sources ${spanList(item.references.sourceIds)}`;
-      blocks.push(`- **${label}:** ${text}\n${references}`);
+      blocks.push(`- **${label}:** ${text}\n${ITEM_EVIDENCE_PREFIX}${labelFor(item.references)}`);
     }
   });
+
+  blocks.push(EVIDENCE_HEADING, EVIDENCE_INTRO);
+  if (evidenceSets.size > 0) {
+    blocks.push(
+      [...evidenceSets.values()]
+        .map(
+          ({ label, references }) =>
+            `- ${label}${REFERENCE_PREFIX}${span(references.painPointId)}` +
+            `; claims ${spanList(references.claimIds)}` +
+            `; sources ${spanList(references.sourceIds)}`,
+        )
+        .join("\n"),
+    );
+  }
 
   blocks.push(SOURCES_HEADING);
   if (spec.sources.length === 0) {
@@ -210,11 +250,13 @@ function readSpanList(line: string, position: number): { values: string[]; end: 
 
 function parseReferenceLine(
   line: string,
-): { painPointId: string; claimIds: string[]; sourceIds: string[] } | null {
-  if (!line.startsWith(REFERENCE_PREFIX)) {
+): { label: string; painPointId: string; claimIds: string[]; sourceIds: string[] } | null {
+  const head = /^- (E\d+): pain point /.exec(line);
+  const label = head?.[1];
+  if (head === null || label === undefined || !EVIDENCE_LABEL_PATTERN.test(label)) {
     return null;
   }
-  const pain = readSpan(line, REFERENCE_PREFIX.length);
+  const pain = readSpan(line, head[0].length);
   if (pain === null || !line.startsWith("; claims ", pain.end)) {
     return null;
   }
@@ -226,7 +268,7 @@ function parseReferenceLine(
   if (sources === null || sources.end !== line.length) {
     return null;
   }
-  return { painPointId: pain.value, claimIds: claims.values, sourceIds: sources.values };
+  return { label, painPointId: pain.value, claimIds: claims.values, sourceIds: sources.values };
 }
 
 function parseSourceLine(line: string): ParsedSource | null {
@@ -279,7 +321,12 @@ function parseSourceLine(line: string): ParsedSource | null {
   return { sourceId: id.value, sourceType, url: url.value, title, claimAuditStatuses };
 }
 
-function parseItemBlock(block: string): (ParsedItem & { readonly rawText: string }) | null {
+type DraftItem = Omit<ParsedItem, "painPointId" | "claimIds" | "sourceIds"> & {
+  readonly rawText: string;
+  readonly evidenceLabel: string;
+};
+
+function parseItemBlock(block: string): DraftItem | null {
   const lines = block.split("\n");
   if (lines.length !== 2) {
     return null;
@@ -289,8 +336,13 @@ function parseItemBlock(block: string): (ParsedItem & { readonly rawText: string
     return null;
   }
   const label = LABEL_LOOKUP.get(head[1] ?? "");
-  const references = parseReferenceLine(lines[1] ?? "");
-  if (label === undefined || references === null) {
+  const evidenceLine = lines[1] ?? "";
+  const evidenceLabel = evidenceLine.slice(ITEM_EVIDENCE_PREFIX.length);
+  if (
+    label === undefined ||
+    !evidenceLine.startsWith(ITEM_EVIDENCE_PREFIX) ||
+    !EVIDENCE_LABEL_PATTERN.test(evidenceLabel)
+  ) {
     return null;
   }
   const rawText = head[2] ?? "";
@@ -299,9 +351,7 @@ function parseItemBlock(block: string): (ParsedItem & { readonly rawText: string
     template: label.template,
     text: unescapeMarkdownText(rawText),
     rawText,
-    painPointId: references.painPointId,
-    claimIds: references.claimIds,
-    sourceIds: references.sourceIds,
+    evidenceLabel,
   };
 }
 
@@ -314,14 +364,14 @@ function parseInternal(markdown: string): InternalFile | null {
     return null;
   }
   let cursor = 2;
-  const sections: { title: string; items: (ParsedItem & { rawText: string })[] }[] = [];
+  const draftSections: { title: string; items: DraftItem[] }[] = [];
   for (let index = 0; index < SPECIFICATION_SECTION_KEYS.length; index += 1) {
     const heading = /^## (\d+)\. (.+)$/.exec(blocks[cursor] ?? "");
     if (heading === null || Number(heading[1]) !== index + 1) {
       return null;
     }
     cursor += 1;
-    const items: (ParsedItem & { rawText: string })[] = [];
+    const items: DraftItem[] = [];
     if (blocks[cursor] === EMPTY_SECTION_LINE) {
       cursor += 1;
     } else {
@@ -334,8 +384,48 @@ function parseInternal(markdown: string): InternalFile | null {
         cursor += 1;
       }
     }
-    sections.push({ title: heading[2] ?? "", items });
+    draftSections.push({ title: heading[2] ?? "", items });
   }
+
+  // Evidence sets: labeled E1, E2, ... in order, each used by at least one item.
+  if (blocks[cursor] !== EVIDENCE_HEADING || blocks[cursor + 1] !== EVIDENCE_INTRO) {
+    return null;
+  }
+  cursor += 2;
+  const evidenceSets = new Map<string, ReferenceTriple>();
+  if (blocks[cursor] !== SOURCES_HEADING) {
+    for (const line of (blocks[cursor] ?? "").split("\n")) {
+      const set = parseReferenceLine(line);
+      if (set === null || set.label !== `E${evidenceSets.size + 1}`) {
+        return null;
+      }
+      evidenceSets.set(set.label, set);
+    }
+    cursor += 1;
+  }
+  const used = new Set<string>();
+  const sections: { title: string; items: (ParsedItem & { rawText: string })[] }[] = [];
+  for (const section of draftSections) {
+    const items: (ParsedItem & { rawText: string })[] = [];
+    for (const { evidenceLabel, ...item } of section.items) {
+      const set = evidenceSets.get(evidenceLabel);
+      if (set === undefined) {
+        return null;
+      }
+      used.add(evidenceLabel);
+      items.push({
+        ...item,
+        painPointId: set.painPointId,
+        claimIds: set.claimIds,
+        sourceIds: set.sourceIds,
+      });
+    }
+    sections.push({ title: section.title, items });
+  }
+  if (used.size !== evidenceSets.size) {
+    return null;
+  }
+
   if (blocks[cursor] !== SOURCES_HEADING || cursor + 2 !== blocks.length) {
     return null;
   }

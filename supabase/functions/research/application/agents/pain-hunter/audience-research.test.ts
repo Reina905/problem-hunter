@@ -92,7 +92,9 @@ describe("audience research handler", () => {
     expect(requests.map((r) => r.sourceType)).toEqual(["community", "web", "community", "web"]);
     for (const request of requests) {
       expect(request.query).toContain("Mexico");
-      expect(request.query).toMatch(/\b(en|es)\b/);
+      // Written in the entry's language, never with the language code as a word.
+      expect(request.query).not.toMatch(/\b(en|es)\b/);
+      expect(request.query).toMatch(/problems|challenges|problemas|desafíos/);
     }
 
     expect(llm.calls).toHaveLength(1);

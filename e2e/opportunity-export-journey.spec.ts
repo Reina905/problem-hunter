@@ -140,7 +140,8 @@ for (const theme of THEMES) {
       const researchUrl = await completeResearch(page);
       await openOpportunity(page, researchUrl);
 
-      await page.getByRole("link", { name: "Product specification" }).click();
+      // The page is no longer linked from the opportunity; it stays reachable by its URL.
+      await page.goto(`${page.url()}/specification`);
       await expect(page).toHaveURL(/\/specification$/);
       await expect(
         page.getByRole("heading", { name: "Product specification", level: 1 }),

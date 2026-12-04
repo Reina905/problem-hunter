@@ -112,6 +112,18 @@ export function resolvePlan(
   });
 }
 
+/**
+ * Appends the region to a query topic unless the topic already names it, so a planned query
+ * such as "designers in Latin America" does not become "... Latin America Latin America".
+ */
+export function withRegion(topic: string, region: string): string {
+  const cleanTopic = topic.trim();
+  const cleanRegion = region.trim();
+  if (cleanRegion === "") return cleanTopic;
+  if (cleanTopic.toLowerCase().includes(cleanRegion.toLowerCase())) return cleanTopic;
+  return `${cleanTopic} ${cleanRegion}`.trim();
+}
+
 export interface ExecutePlanInput {
   readonly stage: SearchPlanStage;
   readonly region: string;
@@ -167,7 +179,7 @@ export async function executePlan(
       break;
     }
     const found = await services.search.search({
-      query: `${input.topicFor(entry)} ${input.region}`.trim(),
+      query: withRegion(input.topicFor(entry), input.region),
       sourceType: entry.sourceType,
       maxResults,
       searchDepth: entry.depth,

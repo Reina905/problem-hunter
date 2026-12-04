@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAgentRuntime, type RuntimeSettings } from "./agent-runtime.ts";
-import { executePlan, resolvePlan, truncatePlan, SEARCH_PLANS } from "./search-plan.ts";
+import { executePlan, resolvePlan, truncatePlan, SEARCH_PLANS, withRegion } from "./search-plan.ts";
 import type { SearchRequest, SearchResult } from "../../ports/search-provider.ts";
 
 const settings: RuntimeSettings = {
@@ -125,5 +125,17 @@ describe("executePlan", () => {
     });
     expect(calls.map((c) => c.sourceType)).toEqual(["reviews", "web"]);
     expect(out.stoppedBy).toBeNull();
+  });
+});
+
+describe("withRegion", () => {
+  it("appends the region once and never twice", () => {
+    expect(withRegion("freelance designers", "Latin America")).toBe(
+      "freelance designers Latin America",
+    );
+    expect(withRegion("designer client frustration latin america", "Latin America")).toBe(
+      "designer client frustration latin america",
+    );
+    expect(withRegion("  nurses  ", "")).toBe("nurses");
   });
 });

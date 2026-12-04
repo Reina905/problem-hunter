@@ -231,7 +231,7 @@ describe("OpportunityPage", () => {
     for (const name of ["Save", "Create with Kiro", "Download the opportunity file"]) {
       expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
-    expect(screen.queryByRole("link", { name: "Product specification" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "How to open it in Kiro" })).toBeNull();
   });
 
   it("enables the actions for a completed session", async () => {
@@ -240,8 +240,10 @@ describe("OpportunityPage", () => {
     expect(
       (screen.getByRole("button", { name: "Create with Kiro" }) as HTMLButtonElement).disabled,
     ).toBe(false);
-    expect(screen.getByRole("link", { name: "Product specification" }).getAttribute("href")).toBe(
-      `/research/${S}/opportunities/${O}/specification`,
-    );
+    // The specification page is merged into the Kiro download: no separate link remains.
+    expect(screen.queryByRole("link", { name: "Product specification" })).toBeNull();
+    const steps = screen.getByRole("region", { name: "How to open it in Kiro" });
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(steps).getByText("kiro .")).toBeTruthy();
   });
 });

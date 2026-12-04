@@ -968,3 +968,48 @@
     animation: none;
   }
 }
+
+/* How to open the Kiro download. */
+.kiro-steps {
+  flex-basis: 100%;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-hairline);
+  border-radius: var(--radius-inner-lg);
+  background: var(--color-surface);
+}
+
+.kiro-steps h3 {
+  margin: 0;
+  font-size: var(--text-label);
+}
+
+.kiro-steps ol {
+  color: var(--color-ink-muted);
+  font-size: var(--text-label);
+}
+
+.kiro-steps-command {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.kiro-steps-command code {
+  padding: 4px 10px;
+  border-radius: var(--radius-inner-sm);
+  background: var(--color-surface-tint);
+  color: var(--color-ink);
+  font-size: var(--text-label);
+}
+
+.kiro-steps-copy {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-small);
+}

@@ -364,7 +364,7 @@ describe("pain validation handler", () => {
     expect(classes).not.toContain("commercial");
   });
 
-  it("classifies every candidate when the allotment runs out, without deleting any", async () => {
+  it("shares the searches between candidates so each one is checked, and deletes none", async () => {
     const t = await setup({
       painPoints: [
         { title: "A first problem", excerpt: "I wait six weeks for most invoices to be paid." },
@@ -374,17 +374,19 @@ describe("pain validation handler", () => {
         },
       ],
     });
-    t.llm.script(validationResponse());
+    t.llm.script(validationResponse(), validationResponse());
 
     await expect(t.handler.execute(t.context)).resolves.toBe("completed");
 
-    expect(t.search.calls).toHaveLength(2);
-    expect(t.llm.calls).toHaveLength(1);
+    const queries = (t.search.calls as { query: string }[]).map((call) => call.query);
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toContain("A first problem");
+    expect(queries[1]).toContain("B second problem");
+    // The audience keeps each query on the researched people.
+    for (const query of queries) expect(query).toContain(t.context.configuration.audience);
     const rows = painPointRows(t.data);
     expect(rows).toHaveLength(2);
-    expect(rows.map((row) => row.validationStatus).sort()).toEqual(["validated", "weak"]);
-    expect(rows.filter((row) => row.estimatedIntensity === null)).toHaveLength(1);
-    expect(limitations(t.data)).toMatchObject({ allotment_exhausted: 1 });
+    expect(rows.map((row) => row.validationStatus)).not.toContain("candidate");
   });
 
   it("lets an invalid model response propagate and leaves the Pain_Point a candidate", async () => {

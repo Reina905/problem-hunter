@@ -162,10 +162,25 @@ function profileFromAnalysis(
 }
 
 /** Research languages go into the query text with the audience (Requirement 11.1); the region is appended by the plan runner. */
+/**
+ * Search angle words per research language, so a query is written in that language instead of
+ * carrying the language code as a word. Unlisted languages fall back to English.
+ */
+const ANGLE_WORDS: Readonly<Record<string, { readonly community: string; readonly web: string }>> =
+  {
+    en: { community: "problems frustrations", web: "challenges" },
+    es: { community: "problemas frustraciones", web: "desafíos" },
+    pt: { community: "problemas frustrações", web: "desafios" },
+    fr: { community: "problèmes frustrations", web: "défis" },
+    de: { community: "Probleme Frustrationen", web: "Herausforderungen" },
+    it: { community: "problemi frustrazioni", web: "sfide" },
+  };
+
 function topicFor(context: StageContext, entry: ResolvedPlanEntry): string {
   const audience = flatten(context.configuration.audience, 200);
-  const angle = entry.sourceType === "community" ? "problems frustrations" : "challenges";
-  return `${audience} ${angle} ${entry.language}`;
+  const words = ANGLE_WORDS[entry.language.toLowerCase().slice(0, 2)] ?? ANGLE_WORDS.en;
+  const angle = entry.sourceType === "community" ? words?.community : words?.web;
+  return `${audience} ${angle ?? ""}`.trim();
 }
 
 /** Pain Hunter, stage `audience_research` (Requirements 11.1 to 11.7). */

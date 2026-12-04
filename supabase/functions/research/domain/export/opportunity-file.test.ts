@@ -181,3 +181,29 @@ describe("Opportunity_File layout", () => {
     expect(parseOpportunityFile("# Something else\n")).toBeNull();
   });
 });
+
+describe("Opportunity_File evidence references", () => {
+  it("writes each evidence set once at the end and cites it by label under each item", () => {
+    const spec = composeWith("Plain description.");
+    const file = renderOpportunityFile(spec);
+    const painPointId = spec.sections[0]?.items[0]?.references.painPointId ?? "";
+    const occurrences = file.split(painPointId).length - 1;
+    const distinctSets = new Set(
+      spec.sections.flatMap((section) =>
+        section.items.map((item) => JSON.stringify(item.references)),
+      ),
+    );
+    // The pain point id appears once per distinct evidence set, not once per item.
+    expect(occurrences).toBe(distinctSets.size);
+    expect(file).toContain("## Evidence references");
+    expect(file).toMatch(/\n {2}- Evidence: E1\n/);
+    expect(file).not.toContain("References: pain point");
+  });
+
+  it("rejects an item that cites an evidence set that does not exist", () => {
+    const file = renderOpportunityFile(composeWith("Plain description."));
+    expect(
+      parseOpportunityFile(file.replace("  - Evidence: E1\n", "  - Evidence: E99\n")),
+    ).toBeNull();
+  });
+});

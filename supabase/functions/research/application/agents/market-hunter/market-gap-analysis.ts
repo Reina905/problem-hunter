@@ -32,7 +32,7 @@ import {
   type AgentRuntime,
 } from "../shared/agent-runtime.ts";
 import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
-import { resolvePlan } from "../shared/search-plan.ts";
+import { resolvePlan, withRegion } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
 import { MARKET_GAPS_DESCRIPTOR, MARKET_GAPS_SYSTEM_INSTRUCTION } from "./prompts.ts";
 import {
@@ -198,7 +198,7 @@ async function gatherCandidates(
         break;
       }
       const qualifier = entry.sourceType === "reviews" ? complaints : "alternatives";
-      const query = `${first.title} ${qualifier} ${configuration.region}`
+      const query = withRegion(`${first.title} ${qualifier}`, configuration.region)
         .replace(/\p{Cc}/gu, " ")
         .replace(/\s+/gu, " ")
         .trim()

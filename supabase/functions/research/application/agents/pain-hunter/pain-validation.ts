@@ -30,6 +30,7 @@ import type { StageCheckpoint } from "../shared/checkpoint-schemas.ts";
 import {
   resolvePlan,
   type ResolvedPlanEntry,
+  withRegion,
   type SearchableSourceType,
 } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
@@ -48,6 +49,7 @@ const MAX_PARTS_PER_REQUEST = 50;
 const UNIT_LIST_MAX = 60;
 const PLANNED_RESULTS = 5;
 const QUERY_TOPIC_MAX_CHARS = 300;
+const AUDIENCE_QUERY_MAX_CHARS = 100;
 const TEXT_PART_MAX_CHARS = 2000;
 /** Content of an already stored source that is compared for copying (see `independentCount`). */
 const EXISTING_CONTENT_COMPARE_CHARS = 20_000;
@@ -129,14 +131,28 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
 
         // --- 1. Search source types that corroborate from a different angle (13.1) ---
         if (!truncated) {
+          // Every candidate gets its share of the stage's searches and sources, so the first
+          // one cannot spend the whole allotment and leave the others unchecked.
+          const candidatesLeft = candidates.length - position;
+          const queryShare = Math.max(1, Math.floor(runtime.remaining("queries") / candidatesLeft));
+          const sourceShare = Math.max(
+            1,
+            Math.floor(runtime.remaining("sources") / candidatesLeft),
+          );
           const entries = pickEntries(
             existingTypes,
             context.configuration.languages,
             queryAllotment,
-          );
+          ).slice(0, queryShare);
+          let sourcesLeftForCandidate = sourceShare;
           const countryCode = countryCodeForRegion(context.configuration.region);
           for (const entry of entries) {
-            const maxResults = Math.min(PLANNED_RESULTS, runtime.remaining("sources"), 20);
+            const maxResults = Math.min(
+              PLANNED_RESULTS,
+              sourcesLeftForCandidate,
+              runtime.remaining("sources"),
+              20,
+            );
             if (maxResults <= 0) {
               if (runtime.limitations.count("allotment_exhausted") === 0) {
                 runtime.limitations.add("allotment_exhausted");
@@ -152,8 +168,12 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
               break;
             }
             const results = await services.search.search({
-              query:
-                `${painPoint.title.slice(0, QUERY_TOPIC_MAX_CHARS)} ${context.configuration.region}`.trim(),
+              // The audience keeps the query on the researched people: a pain title alone
+              // finds unrelated pages (insurance apps, travel guides) that share its words.
+              query: withRegion(
+                `${painPoint.title.slice(0, QUERY_TOPIC_MAX_CHARS)} ${flatten(context.configuration.audience, AUDIENCE_QUERY_MAX_CHARS)}`,
+                context.configuration.region,
+              ),
               sourceType: entry.sourceType,
               maxResults,
               searchDepth: entry.depth,
@@ -161,6 +181,7 @@ export function makePainValidationHandler(deps: PainValidationDeps): StageHandle
             });
             const accepted = results.slice(0, maxResults);
             runtime.consumeSources(accepted.length);
+            sourcesLeftForCandidate -= accepted.length;
             for (const result of accepted) {
               const canonical = canonicalizeUrl(result.url);
               if (!canonical.ok) continue;

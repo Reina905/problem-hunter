@@ -15,8 +15,16 @@ export const EXPORT_DONE_MESSAGES = {
   kiroArchive: "Kiro spec downloaded.",
 } as const;
 
-export const KIRO_NOTE =
-  "Open the downloaded spec in Kiro yourself. Problem Hunter does not open Kiro for you.";
+export const KIRO_NOTE = "A ZIP with requirements.md, design.md, and tasks.md for Kiro.";
+
+/** Steps to open the downloaded spec. Kiro documents no link that opens a spec directly. */
+export const KIRO_STEPS = [
+  "Unzip the file inside your project folder. It creates .kiro/specs/ with the spec in it.",
+  "Open that project folder in Kiro: File, then Open Folder. From a terminal in the folder you can also run the command below.",
+  "Open the Specs panel in Kiro. The spec is listed there, and you can start with the first task.",
+] as const;
+
+export const KIRO_OPEN_COMMAND = "kiro .";
 
 export interface ExportFailure {
   readonly message: string;
