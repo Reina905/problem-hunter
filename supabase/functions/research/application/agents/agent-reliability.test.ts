@@ -458,9 +458,11 @@ const TRANSIENT: readonly {
 ];
 
 describe("a transient provider failure at each stage", () => {
-  // Every stage except the evidence audit finishes with what it has on the last attempt; the
-  // audit still fails, so a broken audit is never reported as a clean one.
-  const cases = STAGES.filter((stage) => stage === "evidence_audit").flatMap((stage) =>
+  // Most stages finish with what they have on the last attempt. Two still fail: the audit, so a
+  // broken audit is never reported as a clean one, and Pain Discovery when it found nothing, so
+  // a provider outage is never reported as a completed research with no findings.
+  const FAILS_ON_LAST_ATTEMPT: readonly ResearchStage[] = ["evidence_audit", "pain_discovery"];
+  const cases = STAGES.filter((stage) => FAILS_ON_LAST_ATTEMPT.includes(stage)).flatMap((stage) =>
     TRANSIENT.map((t) => [stage, t] as const),
   );
 
@@ -489,7 +491,7 @@ describe("a transient provider failure at each stage", () => {
   );
 
   it.each(
-    STAGES.filter((stage) => stage !== "evidence_audit").flatMap((stage) =>
+    STAGES.filter((stage) => !FAILS_ON_LAST_ATTEMPT.includes(stage)).flatMap((stage) =>
       TRANSIENT.map((t) => [stage, t] as const),
     ),
   )("%s / %j: retries, then completes truncated on the last attempt", async (stage, t) => {

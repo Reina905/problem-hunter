@@ -52,6 +52,7 @@ import { makeSaveResearchSession } from "../application/use-cases/save-research-
 import { cryptoCredentialGenerator } from "./crypto-credential-generator.ts";
 import { cryptoIdGenerator } from "./crypto-id-generator.ts";
 import type { HttpClient } from "./providers/http-client.ts";
+import type { FallbackEvent } from "./providers/fallback-llm-provider.ts";
 import { makeProviderFactory } from "./providers/provider-factory.ts";
 import { isAcceptableExtractionUrl } from "./providers/url-guard.ts";
 import { makeQueueStageScheduler } from "./queue-stage-scheduler.ts";
@@ -81,7 +82,7 @@ export const PROVIDER_CONFIG_VERSION = "2";
 
 /** Every structured log entry the pipeline emits: identifiers and kinds only, never values. */
 export type PipelineLogEntry =
-  CacheLogEntry | ProgressLogEntry | StageRunLogEntry | RecoverySweepLogEntry;
+  CacheLogEntry | ProgressLogEntry | StageRunLogEntry | RecoverySweepLogEntry | FallbackEvent;
 
 /** Overrides for tests and for roots that already own a client or a clock. */
 export interface PipelineCompositionOptions {
@@ -215,7 +216,7 @@ export function makePipelineComposition(
   const clock = options.clock ?? systemClock;
   const sleep = options.sleep ?? defaultSleep;
   const log = options.log ?? defaultLog;
-  const providers = makeProviderFactory(providerConfiguration, httpClient);
+  const providers = makeProviderFactory(providerConfiguration, httpClient, log);
 
   const sessions = makeSupabaseResearchSessionRepository(client);
   const anonymousRepo = makeSupabaseAnonymousSessionRepository(client);

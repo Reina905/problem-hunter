@@ -9,6 +9,14 @@ export interface ProviderConfiguration {
     readonly timeoutMs: number;
     readonly thinkingLevel?: "minimal" | "low" | "medium" | "high";
   };
+  /** Present only when the fallback LLM is configured. Same structure as `llm`, plus its own caps. */
+  readonly llmFallback?: {
+    readonly provider: "groq";
+    readonly apiKey: string;
+    readonly model: string;
+    readonly maxInputChars: number;
+    readonly maxOutputTokens: number;
+  };
   readonly search: {
     readonly provider: "tavily";
     readonly apiKey: string;
@@ -36,6 +44,21 @@ export function toProviderConfiguration(env: ProviderEnv): ProviderConfiguration
       timeoutMs: env.LLM_TIMEOUT_MS,
       ...(env.LLM_THINKING_LEVEL === undefined ? {} : { thinkingLevel: env.LLM_THINKING_LEVEL }),
     },
+    ...(env.LLM_FALLBACK_API_KEY !== undefined &&
+    env.LLM_FALLBACK_PROVIDER !== undefined &&
+    env.LLM_FALLBACK_MODEL !== undefined &&
+    env.LLM_FALLBACK_MAX_INPUT_CHARS !== undefined &&
+    env.LLM_FALLBACK_MAX_OUTPUT_TOKENS !== undefined
+      ? {
+          llmFallback: {
+            provider: env.LLM_FALLBACK_PROVIDER,
+            apiKey: env.LLM_FALLBACK_API_KEY,
+            model: env.LLM_FALLBACK_MODEL,
+            maxInputChars: env.LLM_FALLBACK_MAX_INPUT_CHARS,
+            maxOutputTokens: env.LLM_FALLBACK_MAX_OUTPUT_TOKENS,
+          },
+        }
+      : {}),
     search: {
       provider: env.SEARCH_PROVIDER,
       apiKey: env.SEARCH_API_KEY,

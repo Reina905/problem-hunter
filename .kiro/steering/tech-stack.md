@@ -305,7 +305,7 @@ The initial architecture must not introduce:
 - VPS infrastructure.
 - Permanent self-managed workers.
 - Unnecessary microservices.
-- Multiple AI providers.
+- Multiple AI providers. The one approved exception is Groq (`openai/gpt-oss-120b`) as an optional fallback behind `LLMProvider`: it runs only after Gemini fails with a transient error or an invalid output, and it is off unless `LLM_FALLBACK_API_KEY` is set.
 - Multiple search providers (the World Bank Open Data adapter is the only permitted keyless public-data addition).
 
 These restrictions may only change through an explicit architectural decision supported by a concrete requirement.
@@ -328,7 +328,7 @@ Environment-specific configuration must remain outside source code.
 
 Maintain an `.env.example` containing documented variable names and safe placeholders.
 
-Provider and cache configuration is centralized and environment-driven, and every variable is validated at startup by a Zod schema in `packages/contracts`. A failure names the variable and never prints its value. The final names are in `.env.example`, grouped as: providers (`LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, optional `LLM_THINKING_LEVEL`, `SEARCH_PROVIDER`, `SEARCH_API_KEY`, timeouts and size caps), cache (`CACHE_ENABLED`, `CACHE_REFRESH_ENABLED`, `CACHE_MAX_ENTRIES`, `SEARCH_CACHE_TTL`, `EXTRACTION_CACHE_TTL`, `AI_CACHE_TTL`, the `CACHE_TTL_*` categories, and the `CACHE_LOCK_*` settings), research (`ALLOWED_ORIGINS`, `ANONYMOUS_SESSION_TTL_SECONDS`, `SCOPE_STANDARD_*`, active session caps), pipeline (`STAGE_*`, `PIPELINE_WORKER_BUDGET_MS`, `WORKER_BATCH_SIZE`, recovery and progress settings, `PIPELINE_WORKER_SECRET`, `CACHE_ADMIN_SECRET`), evidence (`PAIN_POINTS_MAX` and related limits), and application (`EXPORT_LIMIT_*`, `EXPORT_MAX_BYTES`, `LIBRARY_PAGE_SIZE_MAX`). Provider keys and secrets are server-side only. `README.md` explains how to obtain each value and where to put it.
+Provider and cache configuration is centralized and environment-driven, and every variable is validated at startup by a Zod schema in `packages/contracts`. A failure names the variable and never prints its value. The final names are in `.env.example`, grouped as: providers (`LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, optional `LLM_THINKING_LEVEL`, optional `LLM_FALLBACK_*` for the Groq fallback, `SEARCH_PROVIDER`, `SEARCH_API_KEY`, timeouts and size caps), cache (`CACHE_ENABLED`, `CACHE_REFRESH_ENABLED`, `CACHE_MAX_ENTRIES`, `SEARCH_CACHE_TTL`, `EXTRACTION_CACHE_TTL`, `AI_CACHE_TTL`, the `CACHE_TTL_*` categories, and the `CACHE_LOCK_*` settings), research (`ALLOWED_ORIGINS`, `ANONYMOUS_SESSION_TTL_SECONDS`, `SCOPE_STANDARD_*`, active session caps), pipeline (`STAGE_*`, `PIPELINE_WORKER_BUDGET_MS`, `WORKER_BATCH_SIZE`, recovery and progress settings, `PIPELINE_WORKER_SECRET`, `CACHE_ADMIN_SECRET`), evidence (`PAIN_POINTS_MAX` and related limits), and application (`EXPORT_LIMIT_*`, `EXPORT_MAX_BYTES`, `LIBRARY_PAGE_SIZE_MAX`). Provider keys and secrets are server-side only. `README.md` explains how to obtain each value and where to put it.
 
 Local Edge Functions read the repository-root `.env` through `supabase functions serve --env-file .env`. Hosted Edge Functions read Supabase secrets. The web app reads `apps/web/.env.local` locally and Vercel environment variables when deployed. The platform injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` into Edge Functions, so they are never set by hand.
 

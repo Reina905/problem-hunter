@@ -15,12 +15,13 @@ async function failureOf(promise: Promise<unknown>): Promise<ProviderError> {
   throw new Error("Expected the request to fail");
 }
 
-// Feature: provider-integration, Property 3: The outbound host allow-list accepts exactly the three Allowed_Hosts over HTTPS
+// Feature: provider-integration, Property 3: The outbound host allow-list accepts exactly the four Allowed_Hosts over HTTPS
 describe("guarded HTTP client host allow-list", () => {
   const allowedHosts = [...ALLOWED_HOSTS];
 
-  it("holds exactly the three Allowed_Hosts", () => {
+  it("holds exactly the four Allowed_Hosts", () => {
     expect([...allowedHosts].sort()).toEqual([
+      "api.groq.com",
       "api.tavily.com",
       "api.worldbank.org",
       "generativelanguage.googleapis.com",

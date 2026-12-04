@@ -149,7 +149,7 @@ Sources, Evidence_Records, and Claims are scoped to the research session and ind
 - **Database.** RLS is enabled on every table in `public`, with no policy for `anon` or `authenticated`. Clients never read tables directly. Edge Functions use the service-role client only after they verify the caller, and every query filters by the verified owner. One policy exists on `realtime.messages`: a registered owner may receive broadcasts on their own session topic (through `public.owns_progress_topic`).
 - **Identity.** Registered users are verified from the Supabase Auth access token. Visitors hold an anonymous credential: 256-bit random, stored only as a hash, delivered in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie scoped to `/api/ph`, never in a URL, log, or response body after creation. It expires (`ANONYMOUS_SESSION_TTL_SECONDS`).
 - **Authorization.** Ownership is checked server-side on every route. A foreign, missing, or unknown resource returns the same `404`. No route accepts an owner identifier from a body or query.
-- **SSRF.** The backend never fetches arbitrary URLs. Outbound calls go through one guarded HTTP client that allows only the three provider hosts over HTTPS, does not follow redirects, and applies timeouts and response size caps. Extraction of discovered URLs is delegated to Tavily.
+- **SSRF.** The backend never fetches arbitrary URLs. Outbound calls go through one guarded HTTP client that allows only the four provider hosts over HTTPS, does not follow redirects, and applies timeouts and response size caps. Extraction of discovered URLs is delegated to Tavily.
 - **Prompt injection.** Retrieved content is passed to the model as delimited data. Agents refer to sources by opaque handles, never raw URLs. Outputs are validated with Zod. Quotes are verified against retrieved text, and invalid or unsupported items are discarded and counted.
 - **Rendering.** Source text and AI text are rendered as escaped text. Source links accept only `http` and `https`.
 - **Accepted limitations** are listed in [`.kiro/steering/security.md`](.kiro/steering/security.md) section 18: no general per-IP request rate limiter, no Content-Security-Policy header yet, and no owner-based RLS policies because clients never query tables directly.
@@ -260,6 +260,16 @@ You need two third-party API keys (Gemini and Tavily) and a Supabase project (lo
 3. Pick a model your key can use and set `LLM_MODEL`. The project is developed with `gemini-3.5-flash-lite`. `LLM_THINKING_LEVEL` (`minimal`, `low`, `medium`, `high`) is optional and applies to models that support a thinking level. Leave it unset otherwise.
 
 Free-tier keys have low rate limits. Research may take longer or fail with `provider_error` when the limit is reached. The pipeline retries, so a retry later usually succeeds.
+
+### 5.1b Groq API key, optional fallback (`LLM_FALLBACK_API_KEY`)
+
+Gemini can be unavailable for minutes. With a Groq key configured, a call that Gemini fails with `UNAVAILABLE`, `RATE_LIMITED`, `TIMEOUT`, `NETWORK_ERROR`, or an output that still breaks the schema after Gemini's own repair is repeated once on Groq. Authentication, quota, request, and content-policy failures do not trigger it. Groq's answer goes through the same Zod validation and quote checks as Gemini's, and the model that answered is recorded in `agent_runs`.
+
+1. Create a key at <https://console.groq.com/keys>.
+2. Set `LLM_FALLBACK_PROVIDER=groq`, `LLM_FALLBACK_API_KEY=<key>`, and `LLM_FALLBACK_MODEL=openai/gpt-oss-120b`.
+3. Set `LLM_FALLBACK_MAX_INPUT_CHARS` and `LLM_FALLBACK_MAX_OUTPUT_TOKENS`. The free tier of `openai/gpt-oss-120b` allows 8K tokens per minute and 200K per day, and the input, the response schema, and the output limit all count toward the per-minute figure. The references `10000` and `2500` stay under it. A larger request has its sources shortened to fit the input cap. Because of the per-minute limit, several fallback calls in a row can still be rate limited, in which case the stage retry applies as it does without a fallback.
+
+Leave all five unset to run on Gemini only.
 
 ### 5.2 Tavily API key (`SEARCH_API_KEY`)
 
@@ -628,6 +638,8 @@ curl -s -H "x-admin-secret: $CACHE_ADMIN_SECRET" https://<project-ref>.supabase.
 | `LLM_PROVIDER`                                                                                                | `gemini`                                                    |
 | `LLM_API_KEY`, `LLM_MODEL`                                                                                    | Gemini key and model                                        |
 | `LLM_THINKING_LEVEL`                                                                                          | Optional: `minimal`, `low`, `medium`, `high`                |
+| `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_API_KEY`, `LLM_FALLBACK_MODEL`                                         | Optional Groq fallback (5.1b). Set all five or none         |
+| `LLM_FALLBACK_MAX_INPUT_CHARS`, `LLM_FALLBACK_MAX_OUTPUT_TOKENS`                                              | Fallback caps (reference 10000 and 2500)                    |
 | `SEARCH_PROVIDER`, `SEARCH_API_KEY`                                                                           | `tavily` and its key                                        |
 | `LLM_TIMEOUT_MS`, `SEARCH_TIMEOUT_MS`, `EXTRACTION_TIMEOUT_MS`, `ECONOMIC_DATA_TIMEOUT_MS`                    | Per-request timeouts (reference 60000, 15000, 30000, 10000) |
 | `PROVIDER_MAX_RESPONSE_BYTES`, `LLM_MAX_INPUT_CHARS`, `LLM_MAX_OUTPUT_TOKENS`, `EXTRACTION_MAX_CONTENT_CHARS` | Size caps                                                   |
@@ -852,7 +864,7 @@ supabase/functions/research/
 
 ### 11.2 Providers, allow-list, and live checks
 
-Adapters in `infra/providers/` validate every provider response with Zod, so callers never see a provider-specific field name. All provider requests go through the guarded HTTP client in `infra/providers/http-client.ts`. Its host allow-list has exactly three entries: `generativelanguage.googleapis.com`, `api.tavily.com`, and `api.worldbank.org`. It requires HTTPS, does not follow redirects, applies timeouts, and caps the response size. Each credential is sent only to its own provider. Adding a host is an architectural decision. A future direct server-side fetch of external URLs would also require resolved-IP validation, redirect validation, and DNS rebinding protection (`.kiro/steering/security.md`, section 8).
+Adapters in `infra/providers/` validate every provider response with Zod, so callers never see a provider-specific field name. All provider requests go through the guarded HTTP client in `infra/providers/http-client.ts`. Its host allow-list has exactly four entries: `generativelanguage.googleapis.com`, `api.groq.com` (the optional fallback LLM), `api.tavily.com`, and `api.worldbank.org`. It requires HTTPS, does not follow redirects, applies timeouts, and caps the response size. Each credential is sent only to its own provider. Adding a host is an architectural decision. A future direct server-side fetch of external URLs would also require resolved-IP validation, redirect validation, and DNS rebinding protection (`.kiro/steering/security.md`, section 8).
 
 `Source_Catalog` is exported read-only from `mod.ts`. Do not mutate it or copy its lists elsewhere. Adapter tests run with `pnpm vitest run supabase/functions/research`. `pnpm test:providers:live` is the only command that reaches the real providers.
 

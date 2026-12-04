@@ -1176,7 +1176,7 @@ All content retrieved from the Internet is treated as untrusted information and 
 - Server-side ownership checks on every route. A foreign, missing, or unknown resource returns the same `404`.
 - Anonymous sessions with 256-bit credentials stored as hashes, delivered in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, and expiring after `ANONYMOUS_SESSION_TTL_SECONDS`.
 - A same-origin Credential_Proxy with a route allow-list, bounded bodies, upstream timeouts, and response caps.
-- SSRF protection by construction: the backend fetches no arbitrary URL. All provider calls use one HTTPS client with a three-host allow-list, no redirects, timeouts, and size caps. Extraction of discovered URLs is delegated to Tavily.
+- SSRF protection by construction: the backend fetches no arbitrary URL. All provider calls use one HTTPS client with a four-host allow-list, no redirects, timeouts, and size caps. Extraction of discovered URLs is delegated to Tavily.
 - Prompt injection protection: retrieved text is passed as labeled untrusted data, sources are referred to by opaque handles, outputs are validated, quotes are verified against retrieved text, and invalid or unsupported items are discarded and counted.
 - URL and citation verification and duplicate source detection in the Evidence Auditor.
 - Research usage limits: scope budgets reserved atomically per session, active sessions per owner, and per-owner export limits with `429` and `Retry-After`.
@@ -1426,7 +1426,7 @@ All six specs are implemented, in this order. The repository holds the final ver
 |---|---|
 | 01 Foundation | pnpm monorepo, Next.js app, contracts package, Supabase structure, initial schema with RLS and no client policy, `health` function, toolchain, CI. |
 | 02 Research Core | Research session lifecycle and configuration validation, use cases, ports, in-memory doubles, contract suites. |
-| 03 Provider Integration | Gemini, Tavily search and extraction, and World Bank adapters, guarded HTTP client with a three-host allow-list, source catalog, normalization. |
+| 03 Provider Integration | Gemini, Tavily search and extraction, and World Bank adapters, guarded HTTP client with a four-host allow-list, source catalog, normalization. |
 | 04 Research Pipeline | pgmq queue, `pg_cron` worker, leases, retries, recovery sweep, cache layer with deduplication and metrics, Shared Research Pool, progress through polling and private Realtime, `research-create`, `research-status`, `research-cancel`, `research-worker`, `cache-stats`, `cache-invalidate`. |
 | 05 Evidence and Opportunities | Four agents and eight stage handlers, Evidence Registry, claims, market gaps, opportunities, scores, audits, and the eight results routes. |
 | 06 Application | Web app (home, discover, progress, explorers, opportunity page, persona and preview, specification, library, authentication), Credential_Proxy, save, export limits, `research-save`, `research-library`, `generate-specification`, `export-kiro-spec`, Playwright journeys. |

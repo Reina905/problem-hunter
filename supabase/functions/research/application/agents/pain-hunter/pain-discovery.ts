@@ -21,7 +21,7 @@ import {
   loadCheckpoint,
   type AgentRuntime,
 } from "../shared/agent-runtime.ts";
-import { degradeAnalysis } from "../shared/degrade.ts";
+import { degradeAnalysis, isTransientProviderFailure } from "../shared/degrade.ts";
 import { extractPages } from "../shared/extract-pages.ts";
 import { executePlan, type ResolvedPlanEntry } from "../shared/search-plan.ts";
 import { buildHandleMap, resolveHandle, type HandleMap } from "../shared/source-handles.ts";
@@ -224,6 +224,12 @@ export function makePainDiscoveryHandler(deps: PainDiscoveryDeps): StageHandler 
           // (an exhausted budget, an unavailable provider) would stop them too.
           const next = degradeAnalysis(error, runtime);
           if (next === null) throw error;
+          // The provider was down for every attempt and nothing was found. Finishing here
+          // would report a successful research with no findings, so the stage fails instead
+          // and the session ends as failed with a provider error the user can retry.
+          if (next === "stop" && knownKeys.size === 0 && isTransientProviderFailure(error)) {
+            throw error;
+          }
           if (next === "stop") break;
           checkpoint = advanceCheckpoint(checkpoint, context.attempt, {
             used: runtime.used(),

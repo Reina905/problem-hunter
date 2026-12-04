@@ -54,7 +54,7 @@ const SAFE_PROVIDER_MESSAGES: Readonly<Record<ProviderErrorCode, string>> = Obje
  */
 export class ProviderError extends Error {
   readonly code: ProviderErrorCode;
-  readonly provider: "gemini" | "tavily" | "world-bank";
+  readonly provider: "gemini" | "groq" | "tavily" | "world-bank";
   readonly operation: string;
   readonly retryable: boolean;
   readonly retryAfterSeconds?: number;

@@ -6,6 +6,7 @@ export type HttpClient = (url: string, init?: RequestInit) => Promise<Response>;
 /** Fixed outbound hosts. Provider base URLs are code constants, never input. */
 export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([
   "generativelanguage.googleapis.com",
+  "api.groq.com",
   "api.tavily.com",
   "api.worldbank.org",
 ]);

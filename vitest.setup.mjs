@@ -2,6 +2,7 @@
 // shell and no accidental network calls.
 const credentialVariables = [
   "LLM_API_KEY",
+  "LLM_FALLBACK_API_KEY",
   "SEARCH_API_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
   "SUPABASE_DB_URL",

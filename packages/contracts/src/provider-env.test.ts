@@ -203,3 +203,35 @@ describe("BackendEnvSchema after sharing provider credential fields", () => {
     }
   });
 });
+
+describe("parseProviderEnv fallback LLM", () => {
+  const fallbackEnv: Record<string, string> = {
+    LLM_FALLBACK_PROVIDER: "groq",
+    LLM_FALLBACK_API_KEY: "fallback-secret-key-Z9Y8",
+    LLM_FALLBACK_MODEL: "openai/gpt-oss-120b",
+    LLM_FALLBACK_MAX_INPUT_CHARS: "12000",
+    LLM_FALLBACK_MAX_OUTPUT_TOKENS: "2500",
+  };
+  it("is optional", () => {
+    expect(parseProviderEnv(validProviderEnv).LLM_FALLBACK_API_KEY).toBeUndefined();
+  });
+  it("parses a complete fallback configuration", () => {
+    const parsed = parseProviderEnv({ ...validProviderEnv, ...fallbackEnv });
+    expect(parsed.LLM_FALLBACK_MAX_INPUT_CHARS).toBe(12000);
+    expect(parsed.LLM_FALLBACK_MAX_OUTPUT_TOKENS).toBe(2500);
+  });
+  it.each(Object.keys(fallbackEnv))("rejects a partial configuration without %s", (name) => {
+    const { [name]: _removed, ...rest } = fallbackEnv;
+    const env = { ...validProviderEnv, ...rest };
+    expect(() => parseProviderEnv(env)).toThrow(name);
+  });
+  it("never prints the fallback key in an error", () => {
+    const env = { ...validProviderEnv, ...fallbackEnv, LLM_FALLBACK_MAX_INPUT_CHARS: "0" };
+    expect(() => parseProviderEnv(env)).toThrow("LLM_FALLBACK_MAX_INPUT_CHARS");
+    try {
+      parseProviderEnv(env);
+    } catch (error) {
+      expect(String(error)).not.toContain(fallbackEnv.LLM_FALLBACK_API_KEY);
+    }
+  });
+});

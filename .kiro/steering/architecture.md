@@ -176,9 +176,10 @@ External providers must be accessed through application-defined interfaces.
 Initial providers:
 
 - **Google Gemini:** Language model operations.
+- **Groq (optional fallback):** a second `LLMProvider` implementation (`openai/gpt-oss-120b`) composed behind Gemini. It runs once when Gemini fails with a transient error or an invalid output, never for credential, quota, request, or content-policy failures, and its answers pass the same validation. Agents see one `LLMProvider`. Architectural decision: accepted to keep research running through Gemini outages.
 - **Tavily:** Web search and content extraction.
 
-Application-defined interfaces: `LLMProvider`, `SearchProvider`, `ExtractionProvider`, `EconomicDataProvider`, and `CacheProvider`. Each has one initial implementation (Gemini, Tavily for search and extraction, World Bank Open Data for economic indicators, and `SupabaseCacheProvider`).
+Application-defined interfaces: `LLMProvider`, `SearchProvider`, `ExtractionProvider`, `EconomicDataProvider`, and `CacheProvider`. Each has one initial implementation (Gemini, with the optional Groq fallback for the LLM, Tavily for search and extraction, World Bank Open Data for economic indicators, and `SupabaseCacheProvider`).
 
 Public-data sources:
 

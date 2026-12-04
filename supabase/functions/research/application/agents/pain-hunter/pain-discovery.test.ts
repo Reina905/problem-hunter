@@ -512,6 +512,15 @@ describe("pain discovery handler", () => {
       expect(t.checkpoints.isComplete(t.sessionId, "pain_discovery")).toBe(false);
     });
 
+    it("fails instead of completing empty when the provider is down on the last attempt", async () => {
+      const t = setup();
+      t.llm.failNext("UNAVAILABLE");
+      await expect(
+        t.handler.execute({ ...t.context, attempt: SETTINGS.stageMaxAttempts }),
+      ).rejects.toMatchObject({ code: "UNAVAILABLE" });
+      expect(t.data.tables.painPoints.size).toBe(0);
+      expect(t.checkpoints.isComplete(t.sessionId, "pain_discovery")).toBe(false);
+    });
     it("completes with no Pain_Point when the model reports insufficient evidence", async () => {
       const t = setup();
       t.llm.script({ schemaVersion: 1, insufficientEvidence: true, painPoints: [] });
